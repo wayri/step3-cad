@@ -135,7 +135,7 @@ export class EcadPanel {
           <button type="button" class="action-button" data-action="local">Import local project</button>
         </div>
         <div data-page="github" hidden>
-          <label>GitHub repository URL<input type="url" data-field="url" maxlength="1024"></label>
+          <label>GitHub repository URL<input type="url" data-field="url" maxlength="1024" value="https://github.com/wayri/KERO"></label>
           <label>Board path<input data-field="board-path" maxlength="512" value="KERO.kicad_pcb"></label>
           <label>Branch, tag or commit<input data-field="ref" maxlength="256" placeholder="Default branch"></label>
           <button type="button" class="action-button" data-action="github">Pin and import project</button>

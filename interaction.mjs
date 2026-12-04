@@ -19,30 +19,49 @@ function meshTriangleFeatures(hit,part,project){
 }
 
 export class InspectionInteraction{
- constructor(scene,{onHover,onSelect,onMeasurement,onSectionMove,onNotice,onProbe}){
-  this.scene=scene;this.callbacks={onHover,onSelect,onMeasurement,onSectionMove,onNotice,onProbe};this.mode='auto';this.measureMode='distance';this.axis='free';this.measuring=false;this.anchors=[];this.hover=null;this.down=null;this.pending=null;this.frame=null;this.version=0;this.cache=new WeakMap();
-  scene.controls.addEventListener('change',()=>{this.version++;});new ResizeObserver(()=>this.version++).observe(scene.canvas);
+ constructor(scene,{onHover,onCurveHover,onSelect,onMeasurement,onSectionMove,onNotice,onProbe}){
+  this.scene=scene;this.callbacks={onHover,onCurveHover,onSelect,onMeasurement,onSectionMove,onNotice,onProbe};this.mode='auto';this.measureMode='distance';this.axis='free';this.measuring=false;this.anchors=[];this.hover=null;this.down=null;this.pending=null;this.frame=null;this.version=0;this.cache=new WeakMap();
   const canvas=scene.canvas;
+  const owner=canvas.ownerDocument;
+  this.hoverWindow=owner.defaultView;
+  scene.controls.addEventListener('change',()=>{this.version++;});
+  new this.hoverWindow.ResizeObserver(()=>this.version++).observe(canvas);
+  this.hoverWindow.addEventListener('blur',()=>{this.hoverPaused=true;this.clearHover();});
+  this.hoverWindow.addEventListener('focus',()=>{this.hoverPaused=false;});
+  owner.addEventListener('visibilitychange',()=>{if(owner.hidden)this.clearHover();});
+  canvas.addEventListener('webglcontextlost',()=>{this.hoverContextLost=true;this.clearHover();});
+  canvas.addEventListener('webglcontextrestored',()=>{this.hoverContextLost=false;});
   canvas.addEventListener('pointerdown',event=>this.pointerDown(event),true);
   canvas.addEventListener('pointermove',event=>this.pointerMove(event),true);
   canvas.addEventListener('pointerup',event=>this.pointerUp(event),true);
-  canvas.addEventListener('pointercancel',()=>{this.viewportSketch?.cancelPointer();this.viewportSketch?.redraw();const enabled=this.drag?.controlsEnabled;this.down=null;this.drag=null;this.navigation=null;if(enabled!==undefined)scene.controls.enabled=enabled;this.setCursor();});
+  canvas.addEventListener('pointercancel',()=>{this.viewportSketch?.cancelPointer();this.viewportSketch?.redraw();const enabled=this.drag?.controlsEnabled;this.down=null;this.drag=null;this.navigation=null;if(enabled!==undefined)scene.controls.enabled=enabled;this.clearHover();this.setCursor();});
   canvas.addEventListener('pointerleave',()=>{if(!this.drag){this.clearHover();if(!this.navigation)this.setCursor(this.mode);}});
  }
  setCursor(kind=this.hover?.kind||this.mode){const cursor=this.navigation==='pan'?'move':this.navigation==='orbit'?precisionCursor('orbit'):this.viewportSketch?.active()?precisionCursor('auto',true):precisionCursor(kind,this.measuring);if(this.scene.canvas.style.cursor!==cursor)this.scene.canvas.style.cursor=cursor;}
- setMode(mode){this.mode=mode;this.setCursor(mode);this.hover=null;this.scene.showHover(null);this.callbacks.onHover(null);}
- reset(){clearTimeout(this.previewTimer);this.probeTicket=(this.probeTicket||0)+1;this.anchors=[];this.result=null;this.cache=new WeakMap();this.version++;this.scene.clear(this.scene.measurements);this.scene.clear(this.scene.overlay);this.scene.invalidate();}
+ setMode(mode){this.mode=mode;this.clearHover();this.setCursor(mode);}
+ reset(){this.cancelQueuedHover();clearTimeout(this.previewTimer);this.probeTicket=(this.probeTicket||0)+1;this.anchors=[];this.result=null;this.cache=new WeakMap();this.version++;this.scene.clear(this.scene.measurements);this.scene.clear(this.scene.overlay);this.scene.invalidate();}
  setMeasure(enabled){this.measuring=enabled;this.reset();this.setCursor();}
  setMeasureMode(mode){this.measureMode=mode;this.reset();if(mode==='parallel-edges')this.setMode('edge');else if(mode==='parallel-faces')this.setMode('face');else if(['area','thickness','curvature','thinness'].includes(mode))this.setMode('face');else if(mode==='volume')this.setMode('component');else if(mode==='length')this.setMode('edge');else this.setMode('auto');}
  coordinates(event){const r=this.scene.canvas.getBoundingClientRect();return [event.clientX-r.left,event.clientY-r.top];}
  clearHover(){
-  if(this.frame!=null){cancelAnimationFrame(this.frame);this.frame=null;}
+  this.cancelQueuedHover();
   this.hover=null;
   this.scene.showHover(null);
   this.callbacks.onHover?.(null);
+  this.callbacks.onCurveHover?.(null);
+  this.viewportSketch?.clearHover();
   this.preview(null);
  }
+ cancelQueuedHover(){
+  if(this.frame!=null)this.hoverWindow.cancelAnimationFrame(this.frame);
+  this.frame=null;
+  this.pending=null;
+ }
+ hoverAvailable(){
+  return !this.hoverPaused&&!this.hoverContextLost&&!this.scene.canvas.ownerDocument.hidden&&!this.navigation&&!this.drag;
+ }
  pointerDown(event){
+  if(event.button===0)this.clearHover();
   if(this.viewportSketch?.pointerDown(event))return;
   const scene=this.scene;
   const [x,y]=this.coordinates(event);
@@ -70,7 +89,7 @@ export class InspectionInteraction{
   this.setCursor();
  }
  pointerMove(event){
-  if(this.viewportSketch?.pointerMove(event))return;
+  if(this.viewportSketch?.pointerMove(event)&&event.buttons)return;
   const [x,y]=this.coordinates(event);
   if(this.drag){
    this.callbacks.onSectionMove(sectionDragFraction(this.drag,x-this.drag.x,y-this.drag.y));
@@ -78,7 +97,7 @@ export class InspectionInteraction{
    event.preventDefault();
    return;
   }
-  if(event.buttons)return;
+  if(event.buttons||!this.hoverAvailable())return;
   const plane=this.scene._sectionPlane;
   if(plane?.hitTest(x,y)){
    this.clearHover();
@@ -86,9 +105,14 @@ export class InspectionInteraction{
    return;
   }
   this.pending=[x,y];
-  if(this.frame===null)this.frame=requestAnimationFrame(()=>{
+  if(this.frame===null)this.frame=this.hoverWindow.requestAnimationFrame(()=>{
    this.frame=null;
-   this.hover=this.snapAt(...this.pending);
+   const cursor=this.pending;
+   this.pending=null;
+   if(!cursor||!this.hoverAvailable())return;
+   const sketch=this.viewportSketch?.highlight(cursor);
+   this.hover=sketch?null:this.snapAt(...cursor);
+   this.callbacks.onCurveHover?.(sketch||this.hover||this.measuring?null:cursor);
    this.setCursor();
    this.scene.showHover(this.hover);
    this.callbacks.onHover(this.hover);
@@ -114,7 +138,7 @@ export class InspectionInteraction{
   const down=this.down;
   this.down=null;
   if(event.button!==0||!down||Math.hypot(x-down.x,y-down.y)>4)return;
-  if(this.frame!==null){cancelAnimationFrame(this.frame);this.frame=null;}
+  this.cancelQueuedHover();
   const snap=this.snapAt(x,y);
   this.hover=snap;
   this.setCursor();

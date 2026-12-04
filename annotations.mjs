@@ -34,8 +34,9 @@ export function annotationPoint(x,y,width,height){
 export function annotationPixel([x,y],width,height){return [width/2+x*height,height/2+y*height];}
 
 export class ViewAnnotations {
- constructor(scene,canvas,toolbar,button){
+ constructor(scene,canvas,toolbar,button,{drawing=false}={}){
   Object.assign(this,{scene,canvas,toolbar,button,marks:[],kind:'pen',active:false});
+  this.drawing=drawing;
   this.context=canvas.getContext('2d');
   this.field=key=>toolbar.querySelector('[data-annotation='+key+']');
   for(const kind of ['pen','arrow','text'])this.field(kind).onclick=()=>this.choose(kind);
@@ -71,7 +72,7 @@ export class ViewAnnotations {
   this.cancel();
   this.marks=structuredClone(marks);
   this.cleared=null;
-  this.pose=marks.length?cameraPose(this.scene):null;
+  this.pose=marks.length&&!this.drawing?cameraPose(this.scene):null;
   this.setActive(false);
  }
  matches(){return !this.pose||sameAnnotationView(this.pose,cameraPose(this.scene));}
@@ -142,7 +143,7 @@ export class ViewAnnotations {
  }
  add(mark){
   if(!validAnnotations([...this.marks,mark]))return;
-  if(!this.marks.length)this.pose=cameraPose(this.scene);
+  if(!this.marks.length&&!this.drawing)this.pose=cameraPose(this.scene);
   this.marks.push(mark);
   this.cleared=null;
   this.field('status').textContent='';
@@ -156,13 +157,13 @@ export class ViewAnnotations {
   this.canvas.classList.toggle('annotating',this.active);
   const base=this.scene.canvas,visible=this.active||this.marks.length&&this.matches();
   this.canvas.hidden=!visible;
-  if(!visible)return;
+  if(!visible||!base)return;
   const {width,height}=base;
   if(this.canvas.width!==width)this.canvas.width=width;
   if(this.canvas.height!==height)this.canvas.height=height;
   const context=this.context;
   context.clearRect(0,0,width,height);
-  const scale=height/(base.clientHeight||height||1);
+  const scale=this.drawing?height/800:height/(base.clientHeight||height||1);
   for(const mark of this.marks)this.paint(context,mark,width,height,scale);
   if(this.draft)this.paint(context,this.draft,width,height,scale);
  }
@@ -195,15 +196,16 @@ export class ViewAnnotations {
   ctx.strokeStyle='#17202b';ctx.lineWidth=5*scale;ctx.stroke();
   ctx.strokeStyle=mark.color;ctx.lineWidth=2.8*scale;ctx.stroke();
  }
- image(){
+ composite(){
   const source=this.scene.canvas;
-  if(!this.marks.length||!this.matches())return source.toDataURL('image/png');
+  if(!this.marks.length||!this.matches())return source;
   const composite=document.createElement('canvas');
   composite.width=source.width;composite.height=source.height;
   const context=composite.getContext('2d');
   context.drawImage(source,0,0);
-  const scale=source.height/(source.clientHeight||source.height||1);
+  const scale=this.drawing?source.height/800:source.height/(source.clientHeight||source.height||1);
   for(const mark of this.marks)this.paint(context,mark,source.width,source.height,scale);
-  return composite.toDataURL('image/png');
+  return composite;
  }
+ image(){return this.composite().toDataURL('image/png');}
 }

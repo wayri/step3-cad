@@ -46,7 +46,7 @@ def inspect_project(path):
             if not isinstance(manifest, dict):
                 raise ValueError('Invalid STEP1 manifest.')
             source, view = manifest.get('source'), manifest.get('view')
-            if (manifest.get('format') != 'STEP1' or type(manifest.get('version')) is not int
+            if (manifest.get('format') not in ('STEP3', 'STEP1') or type(manifest.get('version')) is not int
                     or manifest['version'] != 1 or manifest.get('units') != 'mm'
                     or not isinstance(source, dict) or source.get('member') != 'assembly.step'
                     or not isinstance(source.get('name'), str) or not isinstance(view, dict)):
@@ -57,7 +57,7 @@ def inspect_project(path):
     section = view.get('section')
     finishes = view.get('appearance')
     return {
-        'format': 'STEP1', 'version': 1, 'units': 'mm',
+        'format': manifest['format'], 'version': 1, 'units': 'mm',
         'source': {'name': source['name'], 'sha256': digest, 'bytes': members[1].file_size},
         'view': {
             'name': view.get('name'), 'decoder': view.get('decoder'), 'filter': view.get('filter'),
@@ -202,7 +202,7 @@ def dispatch(tools, phase, request):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--project', action='append', default=[], metavar='ALIAS=FILE.step1')
+    parser.add_argument('--project', action='append', default=[], metavar='ALIAS=FILE.step3')
     parser.add_argument('--port', type=int, help='Enable saved-document reads on this loopback STEP1 port.')
     args = parser.parse_args()
     if args.port is not None and not 1 <= args.port <= 65535:
@@ -212,8 +212,8 @@ def main():
         alias, _, filename = argument.partition('=')
         path = Path(filename)
         if (not re.fullmatch(PROJECT_ALIAS, alias) or alias in projects
-                or path.suffix.lower() != '.step1' or not path.is_file()):
-            parser.error('--project needs a unique alias and an existing .step1 file')
+                or path.suffix.lower() not in ('.step3', '.step1') or not path.is_file()):
+            parser.error('--project needs a unique alias and an existing .step3 or .step1 file')
         projects[alias] = path.resolve(strict=True)
     serve(Step1Tools(projects, args.port), sys.stdin.buffer, sys.stdout.buffer)
 

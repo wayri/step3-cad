@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readStep1,writeStep1} from './step1-archive.mjs';
+import {readStepProject,writeStepProject} from './step1-archive.mjs';
 import {validateInspectionView} from './inspection-view.mjs';
 import {annotationPoint,annotationPixel,sameAnnotationView,validAnnotations} from './annotations.mjs';
 
@@ -12,27 +12,27 @@ const view={
 const source=new File(['ISO-10303-21;\r\nEND-ISO-10303-21;'],'Bracket.step');
 
 test('portable archive preserves exact source bytes and the saved inspection view',async()=>{
- const archive=await writeStep1(source,validateInspectionView(view));
- const loaded=await readStep1(archive);
+ const archive=await writeStepProject(source,validateInspectionView(view));
+ const loaded=await readStepProject(archive);
  assert.equal(loaded.file.name,source.name);
  assert.deepEqual(await loaded.file.arrayBuffer(),await source.arrayBuffer());
  assert.deepEqual(validateInspectionView(loaded.view),view);
 });
 
 test('portable archive rejects damaged data, trailing bytes, and invalid camera state',async()=>{
- const archive=await writeStep1(source,view);
+ const archive=await writeStepProject(source,view);
  const bytes=new Uint8Array(await archive.arrayBuffer());
  bytes[50]^=1;
- await assert.rejects(readStep1(new Blob([bytes])),/damaged/);
- await assert.rejects(readStep1(new Blob([archive,new Uint8Array(1)])),/Invalid/);
+ await assert.rejects(readStepProject(new Blob([bytes])),/damaged/);
+ await assert.rejects(readStepProject(new Blob([archive,new Uint8Array(1)])),/Invalid/);
  assert.throws(()=>validateInspectionView({...view,camera:{...view.camera,up:[0,0,0]}}),/orientation/);
 });
 
 test('viewport finishes travel with component references and reject malformed controls',async()=>{
  const entry={...view.selected,finish:{roughness:.34,metalness:.88,tint:'#b0c8d4'}};
  const styled={...view,appearance:[entry]};
- const archive=await writeStep1(source,validateInspectionView(styled));
- assert.deepEqual(validateInspectionView((await readStep1(archive)).view),styled);
+ const archive=await writeStepProject(source,validateInspectionView(styled));
+ assert.deepEqual(validateInspectionView((await readStepProject(archive)).view),styled);
  assert.throws(()=>validateInspectionView({...styled,appearance:[entry,entry]}),/viewport finish/);
  for(const finish of [{...entry.finish,roughness:-.1},{...entry.finish,tint:'external.jpg'}]){
   assert.throws(()=>validateInspectionView({...styled,appearance:[{...entry,finish}]}),/viewport finish/);
@@ -46,8 +46,8 @@ test('view annotations preserve their tools and placement in portable archives',
   {kind:'text',color:'#f5f8ff',point:[.5,.3],text:'Bearing seat'},
  ];
  const styled={...view,annotations};
- const archive=await writeStep1(source,validateInspectionView(styled));
- assert.deepEqual(validateInspectionView((await readStep1(archive)).view).annotations,annotations);
+ const archive=await writeStepProject(source,validateInspectionView(styled));
+ assert.deepEqual(validateInspectionView((await readStepProject(archive)).view).annotations,annotations);
  assert.equal(validAnnotations([{...annotations[0],points:Array(4097).fill([0,0])}]),false);
  assert.equal(validAnnotations([{...annotations[1],points:[[0,0],[Infinity,0]]}]),false);
  assert.equal(validAnnotations([{...annotations[2],text:'x'.repeat(121)}]),false);

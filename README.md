@@ -1,8 +1,8 @@
-# STEP1 source distribution
+# step3 CAD
 
-[Product page](https://wayri.github.io/step1/) · [Offline release](https://github.com/wayri/step1/releases/latest)
+[Product page](https://wayri.github.io/step1/) · [Releases](https://github.com/wayri/step1/releases/latest)
 
-STEP1 is a loopback CAD inspection, modeling and drawing workspace. The browser
+step3 CAD is a loopback CAD inspection, modeling and drawing workspace. The browser
 can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
@@ -87,7 +87,7 @@ node --test test_mech_sketch.mjs test_mechanism.mjs test_step1_archive.mjs test_
 Run `python -B -m unittest test_ecad_geometry test_ecad_mechanical` with
 FreeCAD Python for the native checks.
 
-See [STEP1-FORMAT.md](STEP1-FORMAT.md) for the project archive format and
+New inspection projects use `.step3`. Legacy `.step1` projects remain readable. See [the project format](STEP1-FORMAT.md) for the project archive format and
 [THIRD-PARTY.md](THIRD-PARTY.md) for dependency notices and the WebAssembly
 build. The top-level [LICENSE](LICENSE) applies to the STEP1 application source
 listed in [MPL-FILES.txt](MPL-FILES.txt). Separately identified components and

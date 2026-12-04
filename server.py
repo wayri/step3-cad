@@ -17,8 +17,8 @@ ROUTES = {f'/{name}': (ROOT / name, mime) for name, mime in {
     'styles.css': 'text/css; charset=utf-8', 'geometry.mjs': 'text/javascript; charset=utf-8',
     'worker.js': 'text/javascript; charset=utf-8'}.items()}
 for name in (
-    'units.mjs', 'scene.mjs', 'selection.mjs', 'interaction.mjs', 'importer.mjs',
-    'navigation-cube.mjs', 'advanced-measurements.mjs',
+    'units.mjs', 'workspace-search.mjs', 'stl-mesh.mjs', 'scene.mjs', 'selection.mjs', 'interaction.mjs', 'importer.mjs',
+    'navigation-cube.mjs', 'step-preview-topology.mjs', 'advanced-measurements.mjs',
     'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs',
     'mech-panel.mjs', 'mech-sketch.mjs', 'mech-manipulator.mjs', 'mechanism.mjs', 'mechanism-panel.mjs',
     'step1-archive.mjs', 'inspection-view.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
