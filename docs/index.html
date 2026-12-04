@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Inspect STEP assemblies offline. Cut a section, measure geometry, tune surface finishes, and save the view for your next review.">
-  <meta property="og:title" content="STEP1 CAD Viewer">
+  <meta name="description" content="step3 CAD is an offline STEP viewer for inspecting 3D assemblies, measuring geometry and reviewing engineering drawings.">
+  <meta property="og:title" content="step3 CAD – Offline STEP Viewer">
   <meta property="og:description" content="Inspect STEP assemblies offline with cross-sections, measurements, and saved views.">
-  <meta property="og:image" content="https://wayri.github.io/step1/assets/section.png">
-  <link rel="icon" href="assets/step1.svg" type="image/svg+xml">
+  <meta property="og:image" content="https://step1-cad-viewer.yawarore720.chatgpt.site/assets/section.png">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
-  <title>STEP1 CAD Viewer</title>
+  <title>step3 CAD – Offline STEP Viewer</title>
 </head>
 <body>
   <header class="site-head shell">
-    <a class="brand" href="#"><img src="assets/step1.svg" alt="STEP1" width="104" height="38"></a>
-    <nav aria-label="Main navigation"><a href="#workflows">Workflows</a><a href="#source">Source</a></nav>
+    <a class="brand" href="#"><img src="assets/step1.svg" alt="step3 CAD" width="116" height="38"></a>
+    <nav aria-label="Main navigation"><a href="#workflows">Workflows</a><a href="#webview">WebView</a><a href="#source">Source</a></nav>
   </header>
   <main>
     <section class="hero shell">
       <div class="intro">
-        <p class="product">Offline CAD viewer</p>
+        <p class="product">step3 CAD · Offline STEP viewer</p>
         <h1>See inside the assembly.</h1>
         <p>Open a STEP model, cut a section, and measure the geometry that matters. Save your setup and pick up the review where you left off.</p>
         <a class="primary" href="https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj">Chrome Web Store</a>
@@ -31,22 +31,29 @@
           <button type="button" data-view="finish" aria-pressed="false">Surface finish</button>
           <button type="button" data-view="drawing" aria-pressed="false">Drawing</button>
         </div>
-        <img id="workflow-image" src="assets/section.png" width="1280" height="800" alt="Hatched cutaway of a gearbox showing gears, shafts and bearings in STEP1">
+        <img id="workflow-image" src="assets/section.png" width="1280" height="800" alt="Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD">
         <figcaption id="workflow-caption" aria-live="polite">Move a section plane through the model to expose gears, shafts, and bearings.</figcaption>
       </figure>
     </section>
     <section class="details shell" aria-label="Review workflows">
       <article><h2>Measure the fit</h2><p>Isolate individual components, inspect cut faces, and take measurements directly in the viewport.</p></article>
-      <article><h2>Save the inspection</h2><p>A portable STEP1 project keeps the assembly with your camera, section, and appearance settings.</p></article>
+      <article><h2>Save the inspection</h2><p>A portable .step3 inspection project keeps the assembly with your camera, section, and appearance settings.</p></article>
       <article><h2>Review drawings</h2><p>Open engineering drawing sheets, switch pages, and inspect dimensions next to your assembly workflow.</p></article>
     </section>
+    <section id="webview" class="source shell">
+      <h2>step3c WebView</h2>
+      <p>step3c WebView is the name for the embedded viewer and unified local API for step3 CAD. The API is intended to let the app, scripts and AI assistants use the same engineering tools and reopen the same project views.</p>
+      <p><strong>Available in the local MCP prototype.</strong> Inspect explicitly shared .step3 or .step1 projects, verify the embedded source hash and read saved-view metadata. A local native session can also expose saved modeling-document metadata.</p>
+      <p><strong>In development.</strong> An embeddable viewer and one searchable API for format import and conversion, CAD and drawing review, KiCad collaboration, measurements, modeling, motion and rendering. Planned workflows include clearance studies with repeatable poses, GIF export, sheet-metal flat patterns, thread generation, print-ready mesh export and editable equation-driven geometry.</p>
+      <p>API results will identify the source, units and measurement method. Detailed geometry and images will be available on demand, with project data kept local unless a user explicitly shares it.</p>
+    </section>
     <section id="source" class="source shell">
-      <h2>Build on STEP1</h2>
+      <h2>Build on step3 CAD</h2>
       <p><strong>Editing in mech Step is experimental.</strong> Work on a copy and verify geometry and placement before using edited models in production.</p>
-      <p>STEP1’s application source is available under the Mozilla Public License 2.0. Third-party components retain their own licenses.</p>
+      <p>step3 CAD’s application source is available under the Mozilla Public License 2.0. Third-party components retain their own licenses.</p>
       <a class="secondary" href="https://github.com/wayri/step1">View the source on GitHub</a>
     </section>
   </main>
-  <footer class="shell"><span>STEP1</span><a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></footer>
+  <footer class="shell"><span>step3 CAD</span><a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></footer>
 </body>
 </html>

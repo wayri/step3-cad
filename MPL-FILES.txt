@@ -71,3 +71,8 @@ test_units.mjs
 ui-icons.mjs
 units.mjs
 worker.js
+
+chrome-motion.mjs
+step-preview-topology.mjs
+stl-mesh.mjs
+workspace-search.mjs

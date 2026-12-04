@@ -2,7 +2,7 @@
 export const MAX_STEP_PROJECT_SOURCE=8*1024*1024;
 const manifestLimit=512*1024, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
 const names=['manifest.json','assembly.step'];
-const changeError=()=>Error('Invalid or unsupported STEP1 project archive.');
+const changeError=()=>Error('Invalid or unsupported inspection project archive.');
 const crcTable=Uint32Array.from({length:256},(_,value)=>{
  for(let bit=0;bit<8;bit++)value=(value>>>1)^((value&1)?0xedb88320:0);
  return value;
@@ -47,15 +47,15 @@ function zipEnd(offset,length){
 }
 function equals(a,b){return a.length===b.length&&a.every((byte,i)=>byte===b[i]);}
 
-export async function writeStep1(file,view){
+export async function writeStepProject(file,view){
  if(!assemblyName(file.name)||!file.size||file.size>MAX_STEP_PROJECT_SOURCE){
   throw Error('Save a STEP assembly up to 8 MiB to create a portable project.');
  }
  const source=new Uint8Array(await file.arrayBuffer());
  const manifest=encoder.encode(JSON.stringify({
-  format:'STEP1',version:1,units:'mm',source:{name:file.name,member:names[1],sha256:await hash(source)},view,
+  format:'STEP3',version:1,units:'mm',source:{name:file.name,member:names[1],sha256:await hash(source)},view,
  }));
- if(manifest.length>manifestLimit)throw Error('The saved inspection view exceeds the STEP1 metadata limit.');
+ if(manifest.length>manifestLimit)throw Error('The saved inspection view exceeds the inspection project metadata limit.');
  const entries=[],central=[];
  let offset=0;
  [manifest,source].forEach((data,index)=>{
@@ -68,8 +68,8 @@ export async function writeStep1(file,view){
  return new Blob([...entries,...central,zipEnd(offset,length)],{type:'application/zip'});
 }
 
-export async function readStep1(file){
- if(file.size>MAX_STEP_PROJECT_SOURCE+manifestLimit+1024)throw Error('STEP1 project exceeds the archive size limit.');
+export async function readStepProject(file){
+ if(file.size>MAX_STEP_PROJECT_SOURCE+manifestLimit+1024)throw Error('Inspection project exceeds the archive size limit.');
  const bytes=new Uint8Array(await file.arrayBuffer()),data=new DataView(bytes.buffer);
  let offset=0;
  const central=[];
@@ -82,7 +82,7 @@ export async function readStep1(file){
   offset+=headers.local.length+size;
   if(offset>bytes.length||!equals(headers.local,bytes.subarray(start,start+headers.local.length)))throw changeError();
   const member=bytes.subarray(start+headers.local.length,offset);
-  if(crc(member)!==checksum)throw Error('STEP1 project has a damaged archive member.');
+  if(crc(member)!==checksum)throw Error('Inspection project has a damaged archive member.');
   central.push(headers.central);
   return member;
  });
@@ -94,8 +94,8 @@ export async function readStep1(file){
  if(!equals(zipEnd(directoryOffset,offset-directoryOffset),bytes.subarray(offset)))throw changeError();
  let manifest;
  try{manifest=JSON.parse(decoder.decode(members[0]));}catch{throw changeError();}
- if(manifest?.format!=='STEP1'||manifest.version!==1||manifest.units!=='mm'||
+ if(!['STEP3','STEP1'].includes(manifest?.format)||manifest.version!==1||manifest.units!=='mm'||
     manifest.source?.member!==names[1]||!assemblyName(manifest.source.name))throw changeError();
- if(manifest.source.sha256!==await hash(members[1]))throw Error('STEP1 project source does not match its saved digest.');
+ if(manifest.source.sha256!==await hash(members[1]))throw Error('Inspection project source does not match its saved digest.');
  return {file:new File([members[1]],manifest.source.name,{type:'application/step'}),view:manifest.view};
 }

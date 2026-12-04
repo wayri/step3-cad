@@ -1,4 +1,5 @@
 import {icon} from './ui-icons.mjs';
+import {ViewAnnotations} from './annotations.mjs';
 const extensions = new Set(['pdf', 'svg', 'png', 'jpg', 'jpeg', 'dxf'])
 const maxFileBytes = 32 * 1024 * 1024
 const maxDxfBytes = 8 * 1024 * 1024
@@ -7,6 +8,7 @@ const maxPixels = 12_000_000
 const maxPdfImageChars = 23 * 1024 * 1024
 const tau = Math.PI * 2
 const palettes = ['#182f46', '#075e9d', '#a33b58', '#266441', '#854600', '#634298']
+const darkViewportColors = ['#e0e9f5', '#82c5ff', '#f69cba', '#82d3ac', '#f2c279', '#c8b1f0']
 
 const extensionOf = name => name.split('.').at(-1).toLowerCase()
 export const isDrawingFile = value => extensions.has(extensionOf(typeof value === 'string' ? value : value?.name ?? ''))
@@ -157,32 +159,38 @@ function boundsOf(shapes) {
   return box
 }
 
-export function dxfToSvg(model, hiddenLayers = new Set()) {
+function dxfBounds(model) {
   if (!model.shapes.length) throw new Error('DXF contains no supported geometry')
   const { minX, minY, maxX, maxY } = boundsOf(model.shapes)
   const extent = Math.max(maxX - minX, maxY - minY) || 1
   const padding = extent * 0.03
-  const width = maxX - minX + padding * 2
-  const height = maxY - minY + padding * 2
-  const colors = new Map(model.layers.map((layer, index) => [layer, palettes[index % palettes.length]]))
+  return { x: minX - padding, y: minY - padding, width: maxX - minX + padding * 2,
+    height: maxY - minY + padding * 2, extent }
+}
+
+export function dxfToSvg(model, hiddenLayers = new Set(), { dark = false, hover = false } = {}) {
+  const { x, y, width, height, extent } = dxfBounds(model)
+  const palette = dark ? darkViewportColors : palettes
+  const colors = new Map(model.layers.map((layer, index) => [layer, palette[index % palette.length]]))
   const output = model.shapes.filter(shape => !hiddenLayers.has(shape.layer)).map(shape => {
     const [x, y] = shape.points[0]
     const stroke = colors.get(shape.layer)
+    const target = hover ? ' data-dxf-entity="' + xml(shape.type + ' · ' + shape.layer) + '"' : ''
     if (shape.type === 'TEXT') {
-      return '<text x="' + x + '" y="' + -y + '" transform="rotate(' + -shape.rotation + ' ' + x + ' ' + -y + ')" fill="' + stroke + '" stroke="none" font-family="sans-serif" font-size="' + shape.size + '">' + xml(shape.content) + '</text>'
+      return '<text' + target + ' x="' + x + '" y="' + -y + '" transform="rotate(' + -shape.rotation + ' ' + x + ' ' + -y + ')" fill="' + stroke + '" stroke="none" font-family="sans-serif" font-size="' + shape.size + '">' + xml(shape.content) + '</text>'
     }
-    if (shape.type === 'CIRCLE') return '<circle cx="' + x + '" cy="' + -y + '" r="' + shape.radius + '" stroke="' + stroke + '"/>'
+    if (shape.type === 'CIRCLE') return '<circle' + target + ' cx="' + x + '" cy="' + -y + '" r="' + shape.radius + '" stroke="' + stroke + '"/>'
     if (shape.type === 'ARC') {
       const { start, radius, delta } = shape
       const coord = a => (x + radius * Math.cos(a)) + ' ' + (-y - radius * Math.sin(a))
-      return '<path d="M ' + coord(start) + ' A ' + radius + ' ' + radius + ' 0 ' + Number(delta > Math.PI) + ' 0 ' + coord(start + delta) + '" stroke="' + stroke + '"/>'
+      return '<path' + target + ' d="M ' + coord(start) + ' A ' + radius + ' ' + radius + ' 0 ' + Number(delta > Math.PI) + ' 0 ' + coord(start + delta) + '" stroke="' + stroke + '"/>'
     }
     const tag = shape.closed ? 'polygon' : 'polyline'
-    return '<' + tag + ' points="' + shape.points.map(([px, py]) => px + ',' + -py).join(' ') + '" stroke="' + stroke + '"/>'
+    return '<' + tag + target + ' points="' + shape.points.map(([px, py]) => px + ',' + -py).join(' ') + '" stroke="' + stroke + '"/>'
   })
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.ceil(width / Math.max(width, height) * 2000) +
-    '" height="' + Math.ceil(height / Math.max(width, height) * 2000) + '" viewBox="' + [minX - padding, minY - padding, width, height].join(' ') +
-    '"><rect x="' + (minX - padding) + '" y="' + (minY - padding) + '" width="' + width + '" height="' + height + '" fill="white"/><g fill="none" stroke-width="' + (extent / 1200) +
+    '" height="' + Math.ceil(height / Math.max(width, height) * 2000) + '" viewBox="' + [x, y, width, height].join(' ') +
+    '"><g fill="none" stroke-width="' + (extent / 950) +
     '" stroke-linecap="round" stroke-linejoin="round">' + output.join('') + '</g></svg>'
 }
 
@@ -209,7 +217,7 @@ function boundedSize(width, height, preferredScale = 1) {
   return [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), scale]
 }
 
-async function imageCanvas(blob) {
+async function imageCanvas(blob, transparent = false) {
   const url = URL.createObjectURL(blob)
   try {
     const image = new Image()
@@ -219,9 +227,11 @@ async function imageCanvas(blob) {
     const canvas = el('canvas')
     canvas.width = width
     canvas.height = height
-    const ctx = canvas.getContext('2d', { alpha: false })
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, width, height)
+    const ctx = canvas.getContext('2d', { alpha: transparent })
+    if (!transparent) {
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, width, height)
+    }
     ctx.drawImage(image, 0, 0, width, height)
     return canvas
   } finally {
@@ -254,14 +264,12 @@ function download(blob, filename) {
 }
 
 export class DrawingViewer {
-  constructor(container, { notice = () => {} } = {}) {
+  constructor(container, { tools, annotationToolbar, annotationButton, notice = () => {} }) {
     this.notice = notice
     this.revision = 0
     this.renderRevision = 0
     const root = this.root = el('section', 'drawing-viewer')
     root.setAttribute('aria-label', 'Drawing preview')
-    const tools = el('div', 'drawing-tools')
-    this.title = el('span', 'drawing-title')
     const zoomOut = this.button('−', 'Zoom out', () => this.zoomBy(0.8))
     const zoomIn = this.button('+', 'Zoom in', () => this.zoomBy(1.25))
     const fit = this.button('Fit', 'Fit drawing', () => this.fit())
@@ -269,17 +277,14 @@ export class DrawingViewer {
     this.pages = el('select')
     this.pages.addEventListener('change', () => this.draw(true).catch(error => this.renderError(error)))
     this.pageField.append(this.pages)
-    this.layerButton = this.button('Layers', 'Toggle drawing layers', () => {
-      this.layers.hidden = !this.layers.hidden
-      this.layerButton.setAttribute('aria-expanded', String(!this.layers.hidden));this.layerButton.setAttribute('aria-pressed',String(!this.layers.hidden))
-    })
+    this.layerButton = this.button('Layers', 'Toggle drawing layers', () => this.setLayersVisible(this.layers.hidden))
     this.original = this.button('Download original', 'Download original drawing', () => {
       if (this.file) download(this.file, this.file.name)
     })
     this.svgButton = this.button('SVG', 'Download drawing as SVG', () => this.exportSvg())
     this.pngButton = this.button('PNG', 'Download current drawing page as PNG', () => this.exportPng())
     this.pdfButton = this.button('Raster PDF', 'Download current drawing page as raster PDF', () => this.exportPdf())
-    tools.append(this.title, zoomOut, zoomIn, fit, this.pageField, this.layerButton, this.original, this.svgButton, this.pngButton, this.pdfButton)
+    tools.append(zoomOut, zoomIn, fit, this.pageField, this.layerButton, this.original, this.svgButton, this.pngButton, this.pdfButton)
     this.status = el('p', 'drawing-warning')
     this.status.setAttribute('role', 'status')
     const main = el('div', 'drawing-main')
@@ -290,7 +295,14 @@ export class DrawingViewer {
     this.layers = el('aside', 'drawing-layers')
     this.layers.setAttribute('aria-label', 'Visible drawing layers')
     main.append(this.stage, this.layers)
-    root.append(tools, this.status, main)
+    const overlay = this.overlay = el('canvas', 'drawing-annotation-layer')
+    overlay.setAttribute('aria-label', 'Drawing annotation overlay')
+    const viewer = this
+    this.annotations = new ViewAnnotations({ get canvas() { return viewer.canvas } }, overlay,
+      annotationToolbar, annotationButton, { drawing: true })
+    this.hoverLabel = el('span', 'drawing-hover-label')
+    this.hoverLabel.hidden = true
+    root.append(main, this.status, this.hoverLabel, annotationToolbar)
     container.append(root)
     this.bindNavigation()
     this.resize = new ResizeObserver(() => { if (this.canvas && this.fitted) this.fit() })
@@ -299,7 +311,7 @@ export class DrawingViewer {
   }
 
   button(label, description, action) {
-    const names={'Zoom out':'minus','Zoom in':'plus','Fit drawing':'fit','Toggle drawing layers':'tree','Download original drawing':'export','Download drawing as SVG':'code','Download current drawing page as PNG':'image','Download current drawing page as raster PDF':'document'};
+    const names={'Zoom out':'minus','Zoom in':'plus','Fit drawing':'fit','Toggle drawing layers':'layers','Download original drawing':'export','Download drawing as SVG':'code','Download current drawing page as PNG':'image','Download current drawing page as raster PDF':'document'};
     const button = el('button', 'drawing-tool');button.append(icon(names[description]||'document'));if(['SVG','PNG','Raster PDF'].includes(label))button.append(el('span','',label==='Raster PDF'?'PDF':label));else button.classList.add('icon-button')
     button.type = 'button'
     button.title = description
@@ -323,8 +335,8 @@ export class DrawingViewer {
     if (file.size > (type === 'dxf' ? maxDxfBytes : maxFileBytes)) throw new Error('Drawing exceeds the preview file size limit')
     this.file = file
     this.type = type
-    this.title.textContent = file.name
     this.root.hidden = false
+    this.stage.classList.toggle('drawing-world', type === 'dxf')
     this.original.disabled = false
     this.setStatus('Opening drawing…')
     try {
@@ -353,11 +365,11 @@ export class DrawingViewer {
         const { omitted, simplified } = this.model
         this.drawingStatus = [
           omitted.size ? total(omitted) + ' omitted entities (' + describe(omitted) + ').' : '',
-          simplified.size ? total(simplified) + ' simplified entities (' + describe(simplified) + ').' : '',
-          'DXF preview uses assigned layer colors and projects supported geometry onto XY.'
+          simplified.size ? total(simplified) + ' simplified entities (' + describe(simplified) + ').' : ''
         ].filter(Boolean).join(' ')
         this.populateLayers()
         if (!this.model.shapes.length) throw new Error(this.drawingStatus + ' No supported DXF entities to display.')
+        this.worldBounds = dxfBounds(this.model)
       }
       if (revision !== this.revision) return
       await this.draw(true)
@@ -366,6 +378,12 @@ export class DrawingViewer {
       this.setStatus(error.message)
       throw error
     }
+  }
+
+  setLayersVisible(visible) {
+    this.layers.hidden = !visible
+    this.layerButton.setAttribute('aria-expanded', String(visible))
+    this.layerButton.setAttribute('aria-pressed', String(visible))
   }
 
   populateLayers() {
@@ -406,9 +424,9 @@ export class DrawingViewer {
         await task.promise
         if (this.renderTask === task) this.renderTask = null
       } else {
-        const blob = this.model ? new Blob([dxfToSvg(this.model, this.hiddenLayers)], { type: 'image/svg+xml' })
+        const blob = this.model ? new Blob([dxfToSvg(this.model, this.hiddenLayers, { dark: !document.body.classList.contains('light') })], { type: 'image/svg+xml' })
           : new Blob([this.file], { type: this.type === 'svg' ? 'image/svg+xml' : this.type === 'png' ? 'image/png' : 'image/jpeg' })
-        canvas = await imageCanvas(blob)
+        canvas = await imageCanvas(blob, Boolean(this.model))
       }
     } catch (error) {
       if (revision !== this.renderRevision || error.name === 'RenderingCancelledException') return
@@ -416,14 +434,37 @@ export class DrawingViewer {
     }
     if (revision !== this.renderRevision) return
     const changedSize = !this.canvas || this.canvas.width !== canvas.width || this.canvas.height !== canvas.height
+    const page = this.pdf ? this.pages.value : 'drawing'
+    if (this.renderedPage !== page) {
+      if (this.renderedPage) this.pageAnnotations.set(this.renderedPage, this.annotations.snapshot())
+      this.renderedPage = page
+      this.annotations.reset(this.pageAnnotations.get(page))
+    }
     canvas.setAttribute('role', 'img')
     canvas.setAttribute('aria-label', this.file.name + (this.pdf ? ', page ' + this.pages.value : ''))
     canvas.style.width = canvas.width + 'px'
     canvas.style.height = canvas.height + 'px'
     this.canvas = canvas
-    this.stage.replaceChildren(canvas)
+    this.overlay.style.width = canvas.style.width
+    this.overlay.style.height = canvas.style.height
+    this.clearHover()
+    const layers = [canvas]
+    this.hitLayer = null
+    if (this.model) {
+      // Only draw the generated DXF shapes in the DOM. Imported SVG stays in its image preview.
+      const markup = dxfToSvg(this.model, this.hiddenLayers, { hover: true })
+      const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
+      svg.classList.add('drawing-hit-layer')
+      svg.setAttribute('aria-hidden', 'true')
+      svg.style.width = canvas.style.width
+      svg.style.height = canvas.style.height
+      layers.push(svg)
+      this.hitLayer = svg
+    }
+    this.stage.replaceChildren(...layers, this.overlay)
     if (fit || this.fitted || changedSize) this.fit()
     else this.transform()
+    this.annotations.render()
     this.setStatus(this.drawingStatus)
     this.pngButton.disabled = this.pdfButton.disabled = false
   }
@@ -437,18 +478,34 @@ export class DrawingViewer {
         event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2)
     }, { passive: false })
     this.stage.addEventListener('pointerdown', event => {
-      if (!this.canvas || event.button !== 0) return
+      if (!this.canvas || event.button !== 0 || this.annotations.active) return
+      this.clearHover()
       this.stage.setPointerCapture(event.pointerId)
       this.drag = { id: event.pointerId, x: event.clientX - this.x, y: event.clientY - this.y }
     })
     this.stage.addEventListener('pointermove', event => {
-      if (this.drag?.id !== event.pointerId) return
+      if (this.drag?.id !== event.pointerId) {
+        const target = !event.buttons && !this.annotations.active ? event.target.closest('[data-dxf-entity]') : null
+        if (target === this.hovered) return
+        this.clearHover()
+        if (target) {
+          this.hovered = target
+          const highlight = this.hoverShape = target.cloneNode(true)
+          highlight.removeAttribute('data-dxf-entity')
+          highlight.classList.add('geometry-hover')
+          this.hitLayer.firstElementChild.append(highlight)
+          this.hoverLabel.textContent = target.dataset.dxfEntity
+          this.hoverLabel.hidden = false
+        }
+        return
+      }
       this.x = event.clientX - this.drag.x
       this.y = event.clientY - this.drag.y
       this.fitted = false
       this.transform()
     })
     this.stage.addEventListener('lostpointercapture', () => { this.drag = null })
+    this.stage.addEventListener('pointerleave', () => this.clearHover())
     this.stage.addEventListener('keydown', event => {
       if (!this.canvas) return
       const pan = { ArrowRight: [-28, 0], ArrowLeft: [28, 0], ArrowUp: [0, 28], ArrowDown: [0, -28] }[event.key]
@@ -487,7 +544,33 @@ export class DrawingViewer {
   }
 
   transform() {
-    this.canvas.style.transform = 'translate(calc(-50% + ' + this.x + 'px), calc(-50% + ' + this.y + 'px)) scale(' + this.zoom + ')'
+    this.clearHover()
+    const transform = 'translate(calc(-50% + ' + this.x + 'px), calc(-50% + ' + this.y + 'px)) scale(' + this.zoom + ')'
+    this.canvas.style.transform = this.overlay.style.transform = transform
+    if (this.hitLayer) this.hitLayer.style.transform = transform
+    if (this.worldBounds) {
+      const { x, y, width, height } = this.worldBounds
+      const pxPerUnit = Math.min(this.canvas.width / width, this.canvas.height / height) * this.zoom
+      this.hitLayer.style.setProperty('--dxf-hit-width', 12 / pxPerUnit)
+      this.hitLayer.style.setProperty('--dxf-hover-width', 2.5 / pxPerUnit)
+      const unit = 10 ** Math.floor(Math.log10(30 / pxPerUnit))
+      const spacing = [1, 2, 5, 10].find(value => value * unit * pxPerUnit >= 24) || 10
+      const step = spacing * unit * pxPerUnit
+      this.stage.style.setProperty('--drawing-grid-step', step + 'px')
+      this.stage.style.setProperty('--drawing-grid-x', (this.stage.clientWidth / 2 + this.x - (x + width / 2) * pxPerUnit) % step + 'px')
+      this.stage.style.setProperty('--drawing-grid-y', (this.stage.clientHeight / 2 + this.y - (y + height / 2) * pxPerUnit) % step + 'px')
+    }
+  }
+
+  clearHover() {
+    this.hoverShape?.remove()
+    this.hoverShape = null
+    this.hovered = null
+    this.hoverLabel.hidden = true
+  }
+
+  theme() {
+    if (this.model && this.canvas) this.draw(false).catch(error => this.renderError(error))
   }
 
   outputName(suffix) {
@@ -502,7 +585,7 @@ export class DrawingViewer {
   async exportPng() {
     if (!this.canvas) return
     const filename = this.outputName('.png')
-    const blob = await new Promise(resolve => this.canvas.toBlob(resolve, 'image/png'))
+    const blob = await new Promise(resolve => this.annotations.composite().toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('PNG encoding failed')
     download(blob, filename)
   }
@@ -515,7 +598,7 @@ export class DrawingViewer {
     try {
       const response = await fetch('/api/documents/pdf', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: pdfImage(this.canvas) })
+        body: JSON.stringify({ image: pdfImage(this.annotations.composite()) })
       })
       if (!response.ok) throw new Error('Raster PDF conversion failed (HTTP ' + response.status + ')')
       download(await response.blob(), filename)
@@ -535,14 +618,20 @@ export class DrawingViewer {
     this.renderTask?.cancel()
     this.renderTask = null
     if (this.loading) void this.loading.destroy().catch(() => {})
-    this.loading = this.pdf = this.model = this.file = this.canvas = this.drag = null
+    this.loading = this.pdf = this.model = this.file = this.canvas = this.drag = this.worldBounds = null
+    this.clearHover()
+    this.hitLayer = null
+    this.renderedPage = null
+    this.pageAnnotations = new Map()
+    this.annotations.reset()
+    this.stage.classList.remove('drawing-world')
     this.hiddenLayers = new Set()
     this.drawingStatus = ''
     this.stage.replaceChildren()
     this.layers.replaceChildren()
     this.setStatus('')
-    this.pageField.hidden = this.layerButton.hidden = this.svgButton.hidden = this.layers.hidden = true
-    this.layerButton.setAttribute('aria-expanded', 'false')
+    this.pageField.hidden = this.layerButton.hidden = this.svgButton.hidden = true
+    this.setLayersVisible(false)
     this.original.disabled = this.pngButton.disabled = this.pdfButton.disabled = true
     this.root.hidden = true
   }
@@ -553,4 +642,3 @@ export class DrawingViewer {
     this.root.remove()
   }
 }
-

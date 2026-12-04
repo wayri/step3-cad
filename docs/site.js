@@ -1,7 +1,7 @@
 const workflows = {
   section: {
     file: 'section.png',
-    alt: 'Hatched cutaway of a gearbox showing gears, shafts and bearings in STEP1',
+    alt: 'Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD',
     caption: 'Move a section plane through the model to expose gears, shafts, and bearings.',
   },
   finish: {
@@ -11,7 +11,7 @@ const workflows = {
   },
   drawing: {
     file: 'drawing.png',
-    alt: 'Engineering drawing of a mounting plate open in the STEP1 drawing workspace',
+    alt: 'Engineering drawing of a mounting plate open in the step3 CAD drawing workspace',
     caption: 'Open engineering drawings in the same workspace and move between sheets.',
   },
 };

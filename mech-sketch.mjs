@@ -1,4 +1,5 @@
 import {icon} from './ui-icons.mjs';
+import {chooseSnap} from './selection.mjs';
 const PLANE_AXES = { XY: [0, 1, 2], XZ: [0, 2, 1], YZ: [1, 2, 0] };
 export const SKETCH_DIMENSIONS = {
   rectangle: ['width', 'height'],
@@ -135,6 +136,7 @@ export class SketchEditor {
       node.addEventListener(type, handler, { ...options, signal: this.listeners.signal });
     listen(this.canvas, 'pointerdown', event => this.startPointer(event));
     listen(this.canvas, 'pointermove', event => this.movePointer(event));
+    listen(this.canvas, 'pointerleave', () => { this.hoverPixel=null; this.draw(); });
     listen(this.canvas, 'pointerup', event => this.endPointer(event));
     listen(this.canvas, 'pointercancel', event => this.cancelPointer(event));
     listen(this.canvas, 'lostpointercapture', event => this.cancelPointer(event));
@@ -225,6 +227,7 @@ export class SketchEditor {
     this.canvas.focus({ preventScroll: true });
     const pan = event.button !== 0 || event.altKey;
     const screen = this.screenPoint(event);
+    this.hoverPixel = null;
     this.pointer = { id: event.pointerId, pan, screen, center: [...this.center] };
     this.canvas.setPointerCapture(event.pointerId);
     if (!pan) {
@@ -237,6 +240,7 @@ export class SketchEditor {
 
   movePointer(event) {
     if (this.pointer && this.pointer.id !== event.pointerId) return;
+    this.hoverPixel = this.pointer ? null : this.screenPoint(event);
     if (this.pointer?.pan) {
       const [x, y] = this.screenPoint(event);
       const { scale } = this.view();
@@ -246,8 +250,6 @@ export class SketchEditor {
       this.drag.end = this.pointerPoint(event);
     } else if (this.kind === 'polygon') {
       this.hover = this.pointerPoint(event);
-    } else {
-      return;
     }
     this.draw();
   }
@@ -448,6 +450,16 @@ export class SketchEditor {
       context.fill();
     }
     context.stroke();
+    if (this.hoverPixel && !this.polygon.length) {
+      const matrix = context.getTransform();
+      const [x,y] = this.hoverPixel;
+      context.lineWidth = 12;
+      if (context.isPointInStroke(x * matrix.a,y * matrix.d)) {
+        context.lineWidth = 2.5;
+        context.strokeStyle = '#df8500';
+        context.stroke();
+      }
+    }
     context.beginPath();
     context.rect(screen[0][0]-3,screen[0][1]-3,6,6);
     context.fillStyle = this.colors.stroke;
@@ -554,7 +566,27 @@ export class ViewportSketch {
   reset() {
     this.cancelPointer();
     this.polygon = [];
+    this.clearHover();
     this.redraw();
+  }
+
+  clearHover() {
+    if(this.stroke.material.color.getHex()===0x77b8ff)return;
+    this.stroke.material.color.setHex(0x77b8ff);
+    this.scene.invalidate();
+  }
+
+  highlight(cursor) {
+    if(!this.active()||this.pointer!=null||!this.strokePoints?.length){this.clearHover();return false;}
+    const points=this.strokePoints;
+    const screen=points.map(point=>this.scene.project(point));
+    const hit=chooseSnap({cursor,edges:[{id:0,points,screen}],mode:'edge',radius:7});
+    const color=hit?0xffb323:0x77b8ff;
+    if(this.stroke.material.color.getHex()!==color){
+      this.stroke.material.color.setHex(color);
+      this.scene.invalidate();
+    }
+    return !!hit;
   }
 
   finish() {
@@ -598,6 +630,7 @@ export class ViewportSketch {
       const strokeKey = JSON.stringify([key,points]);
       if (strokeKey !== this.strokeKey) {
         this.strokeKey = strokeKey;
+        this.strokePoints = (this.polygon.length ? this.polygon : points).map(point=>this.world(point));
         this.replace(this.stroke,points);
       }
     }

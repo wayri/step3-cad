@@ -60,7 +60,7 @@ export class InspectionScene{
  invalidate(){if(this.sectionEnabled)this._sectionPlane?.sync();for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(o=>{if(o.userData.precisionMarker){o.quaternion.copy(this.camera.quaternion);o.scale.setScalar(this.worldPerPixel());}});if(this.frame!==null)return;this.frame=requestAnimationFrame(()=>{this.frame=null;this.render();});}
  resize(){const rect=this.canvas.parentElement.getBoundingClientRect();if(!rect.width||!rect.height)return;const aspect=rect.width/rect.height,vertical=this.camera.top-this.camera.bottom;this.camera.left=-vertical*aspect/2;this.camera.right=vertical*aspect/2;this.camera.updateProjectionMatrix();this.renderer.setSize(rect.width,rect.height,false);for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(object=>object.material?.uniforms?.resolution?.value.set(rect.width,rect.height));this.invalidate();}
  clear(group){for(const child of [...group.children]){child.traverse(o=>{o.geometry?.dispose();for(const m of [].concat(o.material||[]))m.dispose();});group.remove(child);}}
- reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.origin=origin;this.selected=null;this.hoveredComponent=null;this.explosion=0;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
+ reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.origin=origin;this.selected=null;this.hoverKey=null;this.hoveredComponent=null;this.explosion=0;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
  beginImport(origin=[0,0,0]){return {root:new THREE.Group(),parts:[],origin};}
  commitImport(stage){this.reset(stage.origin);this.scene.remove(this.root);this.root=stage.root;this.scene.add(this.root);this.parts=stage.parts;this.finish();}
  discardImport(stage){this.clear(stage.root);}
@@ -77,7 +77,7 @@ export class InspectionScene{
   const lineGeometry=new THREE.BufferGeometry();lineGeometry.setAttribute('position',new THREE.BufferAttribute(edgePositions,3));
   const lines=new THREE.LineSegments(lineGeometry,new THREE.LineBasicMaterial({color:0x344c58,depthWrite:false,transparent:false}));lines.visible=this.edgeVisible;lines.renderOrder=2;mesh.add(lines);
   const stats=meta.stats;const part={...meta,cadMaterial:meta.material||null,mesh,geometry,material,lines,color,stats,mid:new THREE.Vector3(...stats.min).add(new THREE.Vector3(...stats.max)).multiplyScalar(.5)};
-  list.push(part);this.invalidate();return part;
+  list.push(part);if(!stage)this.invalidate();return part;
  }
  finish(){this.box.setFromObject(this.root);this.box.getCenter(this.center);this.box.getSize(this.size);this.radius=Math.max(this.size.length()/2,1e-4);this.sectionFraction=.5;this.setSection(false);this.fit('iso');}
  updateDepth(){if(!this.parts.length)return;const distance=this.camera.position.distanceTo(this.center),extent=this.radius*(2+this.explosion*3);this.camera.near=Math.max(.00001,distance-extent);this.camera.far=Math.max(this.camera.near+extent*2,distance+extent);this.camera.updateProjectionMatrix();}
@@ -128,9 +128,9 @@ export class InspectionScene{
   else if(p.color)p.material.color.copy(p.color);
   else p.material.color.setHex(0x91b5b9);
   if(selected&&!p.appearance)p.material.color.setHex(0x288fed);
-  p.material.emissive.setHex(selected?0x123e73:hover?0x9b5700:0);
-  p.material.emissiveIntensity=selected ? (p.appearance ? .32 : .65) : hover ? .55 : 0;
-  p.lines.material.color.setHex(selected?0x073966:hover?0xffb323:0x344c58);
+  p.material.emissive.setHex(hover?0x9b5700:selected?0x123e73:0);
+  p.material.emissiveIntensity=hover ? .55 : selected ? (p.appearance ? .32 : .65) : 0;
+  p.lines.material.color.setHex(hover?0xffb323:selected?0x073966:0x344c58);
  }}
  selectPart(part,feature=null){
   this.selected=part;
@@ -148,9 +148,9 @@ export class InspectionScene{
  explode(fraction){this.explosion=Math.max(0,Math.min(1,Number(fraction)||0));if(this.disassembly){const offsets=removalOffsets(this.parts,this.disassembly,this.explosion);for(const p of this.parts)p.mesh.position.set(...offsets.get(p.id));}else{for(const p of this.parts)p.mesh.position.set(0,0,0);}this.clear(this.overlay);this.clear(this.measurements);this.redrawSelectedFeature();this.updateDepth();this.invalidate();}
  sectionController(){return this._sectionPlane??=new SectionPlane(this,THREE);}
  setSection(enabled,axis=this.sectionAxis,fraction=this.sectionFraction,flip=this.sectionFlip){this.hoverKey=null;this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;const position=this.sectionController().set(enabled,axis,fraction,flip);this.redrawSelectedFeature();this.invalidate();return position;}
- sectionDragDelta(dx,dy){const drag=this.sectionController().beginDrag(...this.project(this.sectionHandle.position.toArray()));return drag?(drag.direction[0]**2+drag.direction[1]**2>=16?(dx*drag.direction[0]+dy*drag.direction[1])/(drag.direction[0]**2+drag.direction[1]**2):-dy/180):0;}
+ sectionDragDelta(dx,dy){if(!this.sectionHandle)return 0;const drag=this.sectionController().beginDrag(...this.project(this.sectionHandle.position.toArray()));return drag?(drag.direction[0]**2+drag.direction[1]**2>=16?(dx*drag.direction[0]+dy*drag.direction[1])/(drag.direction[0]**2+drag.direction[1]**2):-dy/180):0;}
  sectionClips(part){return this.sectionEnabled&&(!this._sectionPlane||this._sectionPlane.affects(part));}
- showHover(snap){const key=snap?`${snap.part.id}:${snap.kind}:${snap.id}`:null;if(key&&key===this.hoverKey&&(snap.kind==='component'||this.hoverMarker?.parent===this.overlay)){if(this.hoverMarker)this.hoverMarker.position.copy(this.scenePoint(snap.point,snap.part));this.invalidate();return;}this.hoverKey=key;this.hoveredComponent=snap?.kind==='component'?snap.part:null;this.refreshSelection();this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;if(!snap){this.invalidate();return;}if(snap.kind!=='component')this.hoverMarker=this.drawFeature(snap,this.overlay,0xffb323);
+ showHover(snap){if(!snap&&!this.hoverKey&&!this.hoveredComponent&&!this.overlay.children.length)return;const key=snap?`${snap.part.id}:${snap.kind}:${snap.id}`:null;if(key&&key===this.hoverKey&&(snap.kind==='component'||this.hoverMarker?.parent===this.overlay)){if(this.hoverMarker)this.hoverMarker.position.copy(this.scenePoint(snap.point,snap.part));this.invalidate();return;}this.hoverKey=key;this.hoveredComponent=snap?.kind==='component'?snap.part:null;this.refreshSelection();this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;if(!snap){this.invalidate();return;}if(snap.kind!=='component')this.hoverMarker=this.drawFeature(snap,this.overlay,0xffb323);
   this.invalidate();
  }
  drawFeature(snap,group,color){
