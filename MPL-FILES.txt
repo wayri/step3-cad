@@ -3,6 +3,7 @@ Source Code Form under MPL 2.0
 .gitignore
 STEP1-FORMAT.md
 advanced-measurements.mjs
+annotations.mjs
 app.js
 appearance.mjs
 cad_formats.py

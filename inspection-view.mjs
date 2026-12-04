@@ -1,4 +1,5 @@
 import {validAppearance} from './appearance.mjs';
+import {validAnnotations} from './annotations.mjs';
 
 const axes=['x','y','z'];
 const modes=['auto','vertex','edge','face','component'];
@@ -19,6 +20,7 @@ export function validateInspectionView(view){
   throw Error('Invalid STEP1 inspection view.');
  }
  const forward=camera.position.map((value,i)=>value-camera.target[i]);
+ if(view.annotations!==undefined&&!validAnnotations(view.annotations))throw Error('Invalid STEP1 viewport annotations.');
  if(view.appearance!==undefined&&(!Array.isArray(view.appearance)||view.appearance.length>10000||
     !view.appearance.every(entry=>partRef(entry)&&validAppearance(entry.finish))||
     new Set(view.appearance.map(({id})=>id)).size!==view.appearance.length)){
@@ -33,7 +35,7 @@ export function validateInspectionView(view){
 function sourcePoint(point,origin){return point.map((value,index)=>value+origin[index]);}
 function bounds(part,origin){return [...sourcePoint(part.stats.min,origin),...sourcePoint(part.stats.max,origin)];}
 
-export function captureInspectionView(scene,{name,selected,filter,native}){
+export function captureInspectionView(scene,{name,selected,filter,native,annotations}){
  const reference=part=>part?{id:part.id,bounds:bounds(part,scene.origin)}:null;
  const controller=scene.sectionController(), section=controller.snapshot();
  const appearance=scene.parts.filter(part=>part.appearance).map(part=>({...reference(part),finish:part.appearance}));
@@ -49,7 +51,7 @@ export function captureInspectionView(scene,{name,selected,filter,native}){
   selected:reference(selected),
   section:{enabled:section.enabled,axis:section.axis,flip:section.flip,show:section.show,
    offsets:axes.map(axis=>section.offsets[axis]),target:reference(section.target?controller.parts()[0]:null)},
-  edges:scene.edgeVisible,filter,...(appearance.length?{appearance}:{}),
+  edges:scene.edgeVisible,filter,...(appearance.length?{appearance}:{}),...(annotations?.length?{annotations}:{}),
  });
 }
 
