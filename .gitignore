@@ -1,0 +1,9 @@
+__pycache__/
+.runtime/
+node_modules/
+jobs/
+mech-documents/
+ecad-projects/
+vendor/
+engine/occt/
+occt-source/

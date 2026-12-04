@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Inspect STEP assemblies offline. Cut a section, measure geometry, tune surface finishes, and save the view for your next review.">
+  <meta property="og:title" content="STEP1 CAD Viewer">
+  <meta property="og:description" content="Inspect STEP assemblies offline with cross-sections, measurements, and saved views.">
+  <meta property="og:image" content="https://wayri.github.io/step1/assets/section.png">
+  <link rel="icon" href="assets/step1.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+  <title>STEP1 CAD Viewer</title>
+</head>
+<body>
+  <header class="site-head shell">
+    <a class="brand" href="#"><img src="assets/step1.svg" alt="STEP1" width="104" height="38"></a>
+    <nav aria-label="Main navigation"><a href="#workflows">Workflows</a><a href="#source">Source</a></nav>
+  </header>
+  <main>
+    <section class="hero shell">
+      <div class="intro">
+        <p class="product">Offline CAD viewer</p>
+        <h1>See inside the assembly.</h1>
+        <p>Open a STEP model, cut a section, and measure the geometry that matters. Save your setup and pick up the review where you left off.</p>
+        <a class="primary" href="https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj">Chrome Web Store</a>
+      </div>
+      <figure id="workflows" class="showcase">
+        <div class="choices" role="group" aria-label="Choose a workflow">
+          <button type="button" data-view="section" aria-pressed="true">Cross-section</button>
+          <button type="button" data-view="finish" aria-pressed="false">Surface finish</button>
+          <button type="button" data-view="drawing" aria-pressed="false">Drawing</button>
+        </div>
+        <img id="workflow-image" src="assets/section.png" width="1280" height="800" alt="Hatched cutaway of a gearbox showing gears, shafts and bearings in STEP1">
+        <figcaption id="workflow-caption" aria-live="polite">Move a section plane through the model to expose gears, shafts, and bearings.</figcaption>
+      </figure>
+    </section>
+    <section class="details shell" aria-label="Review workflows">
+      <article><h2>Measure the fit</h2><p>Isolate individual components, inspect cut faces, and take measurements directly in the viewport.</p></article>
+      <article><h2>Save the inspection</h2><p>A portable STEP1 project keeps the assembly with your camera, section, and appearance settings.</p></article>
+      <article><h2>Review drawings</h2><p>Open engineering drawing sheets, switch pages, and inspect dimensions next to your assembly workflow.</p></article>
+    </section>
+    <section id="source" class="source shell">
+      <h2>Build on STEP1</h2>
+      <p>STEP1’s application source is available under the Mozilla Public License 2.0. Third-party components retain their own licenses.</p>
+      <a class="secondary" href="https://github.com/wayri/step1">View the source on GitHub</a>
+    </section>
+  </main>
+  <footer class="shell"><span>STEP1</span><a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></footer>
+</body>
+</html>
