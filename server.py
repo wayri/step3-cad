@@ -21,7 +21,7 @@ for name in (
     'navigation-cube.mjs', 'advanced-measurements.mjs',
     'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs',
     'mech-panel.mjs', 'mech-sketch.mjs', 'mech-manipulator.mjs', 'mechanism.mjs', 'mechanism-panel.mjs',
-    'step1-archive.mjs', 'inspection-view.mjs', 'edge-finish-panel.mjs', 'appearance.mjs',
+    'step1-archive.mjs', 'inspection-view.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
     'section-plane.mjs', 'precision-cursor.mjs', 'ui-icons.mjs', 'explode-planner.mjs', 'disassembly-view.mjs', 'ecad-panel.mjs', 'ecad-workspace.mjs',
 ):
     ROUTES[f'/{name}'] = (ROOT / name, 'text/javascript; charset=utf-8')

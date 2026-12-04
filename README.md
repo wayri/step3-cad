@@ -67,6 +67,13 @@ Use **Settings** to select millimetres, centimetres, metres, or inches, and
 degrees or radians. Choose the decimal precision, trailing zeroes and
 decimal separator. Geometry and inspection JSON retain millimetres and degrees.
 
+## Annotate an inspection view
+
+Use **Annotate view** in the 3D toolbar to draw pen strokes, point with arrows,
+or place text. Select **Done** to navigate normally. Use **Annotate view** again
+to return to the marked camera. Portable STEP1 projects preserve the markup,
+and PNG exports include visible marks.
+
 ## Development
 
 The browser app loads native ES modules directly. There is no application

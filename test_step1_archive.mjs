@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readStep1,writeStep1} from './step1-archive.mjs';
 import {validateInspectionView} from './inspection-view.mjs';
+import {annotationPoint,annotationPixel,sameAnnotationView,validAnnotations} from './annotations.mjs';
 
 const view={
  name:'Bracket fit',decoder:'browser',camera:{position:[20,-45,35],target:[3,4,5],up:[0,0,1],height:90},
@@ -36,4 +37,27 @@ test('viewport finishes travel with component references and reject malformed co
  for(const finish of [{...entry.finish,roughness:-.1},{...entry.finish,tint:'external.jpg'}]){
   assert.throws(()=>validateInspectionView({...styled,appearance:[{...entry,finish}]}),/viewport finish/);
  }
+});
+
+test('view annotations preserve their tools and placement in portable archives',async()=>{
+ const annotations=[
+  {kind:'pen',color:'#ffbd49',points:[[0,0],[.05,.08],[.1,.2]]},
+  {kind:'arrow',color:'#62ddff',points:[[.5,.3],[.1,.2]]},
+  {kind:'text',color:'#f5f8ff',point:[.5,.3],text:'Bearing seat'},
+ ];
+ const styled={...view,annotations};
+ const archive=await writeStep1(source,validateInspectionView(styled));
+ assert.deepEqual(validateInspectionView((await readStep1(archive)).view).annotations,annotations);
+ assert.equal(validAnnotations([{...annotations[0],points:Array(4097).fill([0,0])}]),false);
+ assert.equal(validAnnotations([{...annotations[1],points:[[0,0],[Infinity,0]]}]),false);
+ assert.equal(validAnnotations([{...annotations[2],text:'x'.repeat(121)}]),false);
+ assert.throws(()=>validateInspectionView({...view,annotations:[{...annotations[0],color:'invalid'}]}),/annotations/);
+});
+
+test('markup moves with viewport size and only shows at the matching camera',()=>{
+ const anchor=annotationPoint(432,300,960,600);
+ assert.deepEqual(annotationPixel(anchor,1280,800),[576,400]);
+ assert.equal(sameAnnotationView(view.camera,{...view.camera}),true);
+ assert.equal(sameAnnotationView(view.camera,{...view.camera,position:[21,-45,35]}),false);
+ assert.equal(sameAnnotationView(view.camera,{...view.camera,height:88}),false);
 });
