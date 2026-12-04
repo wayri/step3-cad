@@ -55,6 +55,9 @@ model.
 
 ## Move, rotate, and set units
 
+**Editing in mech Step is experimental.** Work on a copy and verify geometry
+and placement before using edited models in production.
+
 In mech Step, select a body to show the move handles. Choose **Rotate** to show
 the rotation rings. Drag an axis or ring. While dragging, press **Tab** or
 start typing to enter an exact distance or angle. Use **Enter** to apply or
