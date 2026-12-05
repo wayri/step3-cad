@@ -1,11 +1,29 @@
 # step3 CAD
 
-[Product page](https://wayri.github.io/step1/) · [Releases](https://github.com/wayri/step1/releases/latest)
+<p><img src="docs/step3-cad.svg" alt="step3 CAD logo" width="159" height="58"></p>
+
+[![License: MPL 2.0](https://img.shields.io/badge/License-MPL--2.0-426799)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/wayri/step1)](https://github.com/wayri/step1/releases/latest)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome-Web%20Store-426799?logo=googlechrome)](https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj)
+[![WebView guide](https://img.shields.io/badge/step3c-WebView-426799)](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html)
+
+[Product site](https://step1-cad-viewer.yawarore720.chatgpt.site/) · [Wayri project page](https://wayri.github.io/step1/) · [WebView documentation](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html) · [Releases](https://github.com/wayri/step1/releases/latest)
 
 step3 CAD is a loopback CAD inspection, modeling and drawing workspace. The browser
 can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
+
+## What you can do
+
+- Inspect STEP assemblies with component isolation, cross sections, annotations, and measurements.
+- Open engineering drawings, including PDF, SVG, and supported ASCII DXF files.
+- Save a portable `.step3` inspection project with its source and view settings. Legacy `.step1` projects still open.
+- Use the local native workspace for exact geometry queries and experimental editing with FreeCAD.
+
+## step3c WebView
+
+The development SDK `@wayri/step3c-webview` embeds a local viewer and exposes commands to open files, fit the viewport and move a model section. A scoped, read-only HTTP API and one MCP tool share a discoverable catalog for project metadata, native jobs and existing static gap results. The SDK is available as a local development package. [Read setup, examples and current coverage](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html).
 
 ## Start locally
 
