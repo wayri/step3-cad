@@ -25,6 +25,12 @@ using them in design or manufacturing decisions.
 
 The development SDK `@wayri/step3c-webview` embeds a local viewer and exposes commands to open files, fit the viewport and move a model section. A scoped, read-only HTTP API and one MCP tool share a discoverable catalog for project metadata, native jobs and existing static gap results. The SDK is available as a local development package. [Read setup, examples and current coverage](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html).
 
+## Use with an AI assistant
+
+Use the [step3 CAD skill](.agents/skills/step3-cad/SKILL.md) for model and drawing inspection, saved views, and WebView integration. Open the repository in Codex, Gemini CLI, or GitHub Copilot to use the shared workspace skill. Claude Code can use the [project entry](.claude/skills/step3-cad/SKILL.md) with `/step3-cad`.
+
+For assistants that accept files or URLs, provide [SKILL.md](https://raw.githubusercontent.com/wayri/step1/main/.agents/skills/step3-cad/SKILL.md) or the [public assistant resource index](https://wayri.github.io/step1/llms.txt). WebView and MCP commands depend on the installed build and sources shared with the session.
+
 ## Start locally
 
 Use Python 3.10 or later and a current WebGL-capable browser. Clone the source

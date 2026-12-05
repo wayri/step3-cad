@@ -30,6 +30,7 @@
         <a href="#mcp">MCP for assistants</a>
         <a href="#operations">Operation reference</a>
         <a href="#evidence">Verification and roadmap</a>
+        <a href="llms.txt">Assistant resources</a>
       </nav>
       <div>
         <section class="doc-section" id="embed">
@@ -81,6 +82,7 @@ console.log({ catalog, schema, review });</code></pre>
         </section>
         <section class="doc-section" id="mcp">
           <h2>Expose one MCP tool to an assistant</h2>
+          <p>The <a href="https://github.com/wayri/step1/blob/main/.agents/skills/step3-cad/SKILL.md">step3 CAD skill</a> guides assistants through local inspection and choosing the right API for the installed build. Other assistants can read the <a href="llms.txt">plain-text resource index</a>.</p>
           <p>Launch the stdio server from the step3 CAD application directory and grant access to an explicit source. The client should read MCP <code>structuredContent</code>.</p>
           <pre><code>python -B step1_mcp.py --webview --project bracket=review.step3</code></pre>
           <p>The tool name is <code>step3c_webview</code>. Ask for the relevant schema, then call the operation with just its arguments.</p>
