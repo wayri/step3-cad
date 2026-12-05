@@ -1,0 +1,10 @@
+# step3 CAD
+
+> Local-first CAD inspection for STEP assemblies, engineering drawings, and portable .step3 inspection projects. step3c WebView adds a browser embed and a scoped local read-only API and MCP interface in the development build.
+
+## Assistant resources
+
+- [step3 CAD usage skill](https://raw.githubusercontent.com/wayri/step1/main/.agents/skills/step3-cad/SKILL.md): Workflows for viewers, exact native inspection, saved views, SDK, HTTP, and MCP.
+- [Repository and setup](https://github.com/wayri/step1): Source, local setup, and available releases.
+- [WebView developer guide](https://wayri.github.io/step1/webview.html): Browser SDK examples, authentication, MCP discovery, tested coverage, and limitations.
+- [Inspection project format](https://github.com/wayri/step1/blob/main/STEP1-FORMAT.md): Portable .step3 and legacy .step1 archives.
