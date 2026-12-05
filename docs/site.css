@@ -21,3 +21,29 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:23px 0;font-s
 @media(max-width:850px){.shell{width:calc(100% - 40px)}.hero{grid-template-columns:1fr}.intro h1{font-size:clamp(2.5rem,10vw,5rem)}.details{gap:16px}}
 @media(max-width:590px){.details{grid-template-columns:1fr}.site-head{min-height:64px}.site-head nav{gap:16px}.hero{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.webview-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.25rem 0 .75rem}
+.webview-summary>div{padding:1rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.webview-summary h3{margin:0;font-size:1rem}
+.doc-hero{padding:clamp(2rem,5vw,4rem) 0 1.75rem;border-bottom:1px solid var(--line)}
+.doc-hero h1{font-size:clamp(2.3rem,6vw,4.5rem);line-height:1.04;letter-spacing:-.045em;margin:.25em 0}
+.doc-hero p{max-width:70ch;color:var(--muted)}
+.doc-hero .product{color:var(--accent)}
+.doc-layout{display:grid;grid-template-columns:minmax(10rem,13rem) minmax(0,1fr);gap:clamp(1.5rem,5vw,5rem);padding:2rem 0 3rem}
+.doc-nav{align-self:start;position:sticky;top:1rem;display:grid;gap:.6rem}
+.doc-nav a,.doc-section a{color:var(--accent);text-underline-offset:.2em}
+.doc-section{padding:1.5rem 0;border-bottom:1px solid var(--line);scroll-margin-top:1rem}
+.doc-section:first-child{padding-top:0}
+.doc-section h2{margin:0;font-size:clamp(1.4rem,4vw,2rem);line-height:1.15}
+.doc-section h3{margin:1.25rem 0 .35rem}
+.doc-section p,.doc-section li,.doc-section td{color:var(--muted)}
+.doc-section p{max-width:76ch}
+.doc-section code{overflow-wrap:anywhere}
+.doc-section pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:1rem;overflow:auto;font-size:.92rem}
+.doc-section pre code{overflow-wrap:normal}
+.doc-table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.96rem}
+.doc-table th,.doc-table td{border-bottom:1px solid var(--line);padding:.75rem .65rem;text-align:left;vertical-align:top}
+.doc-table th[scope=row]{width:34%}
+.doc-section ul{padding-left:1.25rem}
+.doc-section li+li{margin-top:.4rem}
+@media(max-width:700px){.doc-layout{grid-template-columns:1fr;gap:1.25rem}.doc-nav{position:static;display:flex;flex-wrap:wrap;gap:.65rem 1rem}.webview-summary{grid-template-columns:1fr}}
+@media(max-width:490px){.site-head{flex-wrap:wrap;gap:.5rem;padding:10px 0}.site-head nav{flex-wrap:wrap}.doc-table th,.doc-table td{padding:.6rem .4rem}.doc-table th[scope=row]{width:41%}}
