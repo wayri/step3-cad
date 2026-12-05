@@ -6,7 +6,7 @@
   <meta name="description" content="Build with step3c WebView. Embed the step3 CAD viewer, call the local HTTP API from Node, or inspect shared CAD data with MCP.">
   <meta property="og:title" content="step3c WebView – SDK, local API and MCP">
   <meta property="og:description" content="Examples for embedding CAD review and inspecting local step3 CAD projects through HTTP or MCP.">
-  <link rel="canonical" href="https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html">
+  <link rel="canonical" href="https://wayri.github.io/step3-cad/webview.html">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <title>step3c WebView – SDK, local API and MCP</title>
@@ -82,7 +82,7 @@ console.log({ catalog, schema, review });</code></pre>
         </section>
         <section class="doc-section" id="mcp">
           <h2>Expose one MCP tool to an assistant</h2>
-          <p>The <a href="https://github.com/wayri/step1/blob/main/.agents/skills/step3-cad/SKILL.md">step3 CAD skill</a> guides assistants through local inspection and choosing the right API for the installed build. Other assistants can read the <a href="llms.txt">plain-text resource index</a>.</p>
+          <p>The <a href="https://github.com/wayri/step3-cad/blob/main/.agents/skills/step3-cad/SKILL.md">step3 CAD skill</a> guides assistants through local inspection and choosing the right API for the installed build. Other assistants can read the <a href="llms.txt">plain-text resource index</a>.</p>
           <p>Launch the stdio server from the step3 CAD application directory and grant access to an explicit source. The client should read MCP <code>structuredContent</code>.</p>
           <pre><code>python -B step1_mcp.py --webview --project bracket=review.step3</code></pre>
           <p>The tool name is <code>step3c_webview</code>. Ask for the relevant schema, then call the operation with just its arguments.</p>

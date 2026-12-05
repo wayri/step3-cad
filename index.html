@@ -82,7 +82,7 @@
   <div id="export-panel" class="control-group" hidden>
       <label for="inspection-view-name">Inspection view</label>
       <input id="inspection-view-name" type="text" value="Inspection view" maxlength="80">
-      <button id="export-step1" class="quiet-button" data-icon="save">Save inspection project</button>
+      <button id="export-step1" class="quiet-button" data-icon="save">Save inspection project (.step3)</button>
       <p id="step1-note" class="muted"></p><label for="export-format">CAD format</label><select id="export-format"></select><button id="export-cad" class="action-button">Export geometry</button><p class="hint">Exports source geometry in its original coordinates. Parametric history and material metadata may not survive exchange formats. Save an inspection JSON alongside geometry.</p><p class="hint">3D printing: choose STL, then open it in your slicer using millimetres. STL contains triangles without units or materials. Solid CAD uses 0.05 mm linear and 0.15 rad angular tessellation settings. Export stays assembled regardless of the exploded display; check individual parts and fit in the slicer.</p><div class="section-heading">Current view</div><button id="export-png" class="action-button">Save PNG</button><button id="export-pdf" class="action-button">Save PDF</button><p class="hint">View PDFs contain a rendered image. They are not dimensioned manufacturing drawings.</p><button id="save-report" class="action-button">Save inspection JSON</button></div>
   <div id="formats-panel" class="control-group" hidden><div id="format-list"></div></div>
  </aside>
