@@ -7,7 +7,7 @@
 [![Chrome Web Store](https://img.shields.io/badge/Chrome-Web%20Store-426799?logo=googlechrome)](https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj)
 [![WebView guide](https://img.shields.io/badge/step3c-WebView-426799)](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html)
 
-[Product site](https://step1-cad-viewer.yawarore720.chatgpt.site/) · [Wayri project page](https://wayri.github.io/step1/) · [WebView documentation](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html) · [Releases](https://github.com/wayri/step1/releases/latest)
+[Product site](https://step1-cad-viewer.yawarore720.chatgpt.site/) · [Wayri project page](https://wayri.github.io/step3-cad/) · [GitHub Pages](https://wayri.github.io/step1/) · [WebView documentation](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html) · [Releases](https://github.com/wayri/step1/releases/latest)
 
 step3 CAD is a loopback CAD inspection, modeling and drawing workspace. The browser
 can view STEP meshes and drawings. Native solid modeling and exact geometric

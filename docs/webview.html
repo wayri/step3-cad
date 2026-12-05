@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build with step3c WebView. Embed the step3 CAD viewer, call the local HTTP API from Node, or inspect shared CAD data with MCP.">
+  <meta property="og:title" content="step3c WebView – SDK, local API and MCP">
+  <meta property="og:description" content="Examples for embedding CAD review and inspecting local step3 CAD projects through HTTP or MCP.">
+  <link rel="canonical" href="https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <title>step3c WebView – SDK, local API and MCP</title>
+</head>
+<body>
+  <header class="site-head shell">
+    <a class="brand" href="index.html"><img src="assets/step1.svg" alt="step3 CAD" width="116" height="38"></a>
+    <nav aria-label="Main navigation"><a href="index.html#workflows">Workflows</a><a href="webview.html" aria-current="page">WebView</a><a href="index.html#source">Source</a></nav>
+  </header>
+  <main class="shell">
+    <section class="doc-hero" aria-labelledby="title">
+      <p class="product">step3 CAD developer documentation</p>
+      <h1 id="title">step3c WebView</h1>
+      <p>Put an interactive CAD viewport inside your review app. Read shared engineering data from a Node script or an MCP client using the same local operation catalog.</p>
+      <p><strong>Development availability</strong> · <code>@wayri/step3c-webview</code> 0.1.0 is a local npm package. These examples use the matching local step3 CAD development build. npm registry and browser-store availability are separate from this documentation.</p>
+    </section>
+    <div class="doc-layout">
+      <nav class="doc-nav" aria-label="On this page">
+        <a href="#embed">Browser embed</a>
+        <a href="#http">Node and HTTP</a>
+        <a href="#mcp">MCP for assistants</a>
+        <a href="#operations">Operation reference</a>
+        <a href="#evidence">Verification and roadmap</a>
+      </nav>
+      <div>
+        <section class="doc-section" id="embed">
+          <h2>Embed the viewer in a review app</h2>
+          <p>Install the SDK from the development package tarball. Run the viewer service on loopback and allow the exact origin of your host page. The example uses port 5173 for the host and port 8769 for the viewer.</p>
+          <pre><code>npm install ./wayri-step3c-webview-0.1.0.tgz
+python -B server.py --webview-origin http://127.0.0.1:5173</code></pre>
+          <p>Give the host page a file input named <code>cad-file</code> and a container named <code>cad-viewer</code>. Size the container and iframe in CSS. Resolve the package import through your build tool or an import map.</p>
+          <pre><code>import { mountViewer } from "@wayri/step3c-webview";
+
+const viewer = mountViewer(document.querySelector("#cad-viewer"), {
+  baseUrl: "http://127.0.0.1:8769",
+});
+await viewer.ready;
+
+document.querySelector("#cad-file").addEventListener("change", async (event) =&gt; {
+  const file = event.currentTarget.files[0];
+  if (!file) return;
+  const opened = await viewer.open(file);
+  await viewer.fit();
+  if (opened.kind === "model") {
+    await viewer.section({ enabled: true, axis: "z", fraction: 0.5 });
+  }
+  console.log(await viewer.describe());
+});</code></pre>
+          <ul>
+            <li><strong>Input.</strong> Pass a browser <code>File</code>. The viewer supports STEP and STL display meshes, <code>.step3</code> and legacy <code>.step1</code> inspection projects, and the supported drawing formats, including PDF, SVG and an ASCII DXF subset.</li>
+            <li><strong>Viewport.</strong> Fit models and drawings. For 3D models, control the X, Y or Z section plane, its relative position and the side to keep. Read the active document and mesh counts through <code>describe()</code>.</li>
+            <li><strong>Lifecycle.</strong> Call <code>destroy()</code> when the embed is removed. Browser messages are scoped to the registered parent origin and its viewer frame. HTTPS hosts may need permission to access a local address.</li>
+          </ul>
+        </section>
+        <section class="doc-section" id="http">
+          <h2>Automate inspection from Node or HTTP</h2>
+          <p>Use Node.js 22 or newer. Set <code>STEP3C_WEBVIEW_TOKEN</code> to a randomly generated base64url secret of 32–128 characters in the server and trusted client environments. Share project archives by alias and opt in to native documents or jobs by ID.</p>
+          <pre><code>python -B server.py --webview-api --webview-project bracket=review.step3</code></pre>
+          <p>Repeat <code>--webview-project ALIAS=FILE</code> for additional archives. Share a saved native document with <code>--webview-document ID</code> or a job with <code>--webview-job ID</code>.</p>
+          <pre><code>import { createClient } from "@wayri/step3c-webview";
+
+const client = createClient({
+  baseUrl: "http://127.0.0.1:8769",
+  token: process.env.STEP3C_WEBVIEW_TOKEN,
+});
+
+const catalog = await client.call("catalog.list", { limit: 10 });
+const schema = await client.call("catalog.describe", { name: "project.inspect" });
+const review = await client.call("project.inspect", { alias: "bracket" });
+console.log({ catalog, schema, review });</code></pre>
+          <p>Other local languages can send <code>POST /api/webview/v1</code> with JSON <code>{"operation":"scope.list"}</code>, a JSON content type and an <code>Authorization: Bearer</code> header. A successful response wraps structured data in <code>{"result": …}</code>. The service is read-only, listens on loopback and does not expose CORS access. Keep the bearer in a trusted process.</p>
+        </section>
+        <section class="doc-section" id="mcp">
+          <h2>Expose one MCP tool to an assistant</h2>
+          <p>Launch the stdio server from the step3 CAD application directory and grant access to an explicit source. The client should read MCP <code>structuredContent</code>.</p>
+          <pre><code>python -B step1_mcp.py --webview --project bracket=review.step3</code></pre>
+          <p>The tool name is <code>step3c_webview</code>. Ask for the relevant schema, then call the operation with just its arguments.</p>
+          <pre><code>{"operation":"catalog.describe","args":{"name":"project.inspect"}}
+{"operation":"project.inspect","args":{"alias":"bracket"}}</code></pre>
+          <p>The catalog is paginated, and an operation schema is fetched individually. Results are limited to 32 KiB of serialized data. To share a native source from a running viewer, set <code>--port PORT</code> and add <code>--document-id ID</code> or <code>--job-id ID</code>. HTTP and MCP each have their own source allowlist.</p>
+        </section>
+        <section class="doc-section" id="operations">
+          <h2>What HTTP and MCP expose today</h2>
+          <table class="doc-table">
+            <thead><tr><th scope="col">Operation</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>catalog.list</code><br><code>catalog.describe</code><br><code>scope.list</code></th><td>Available commands, a typed schema for one operation, and sources explicitly shared with the current API session.</td></tr>
+              <tr><th scope="row"><code>project.inspect</code></th><td>Saved inspection metadata from a shared <code>.step3</code> or legacy <code>.step1</code> archive. The embedded STEP digest is verified.</td></tr>
+              <tr><th scope="row"><code>document.inspect</code></th><td>Saved mech Step revision, recipe and object counts, and linked drawing state.</td></tr>
+              <tr><th scope="row"><code>job.status</code></th><td>Native session job state, source format, geometry kind and available part, triangle and tessellation metadata.</td></tr>
+              <tr><th scope="row"><code>job.gap</code></th><td>An existing static BRep gap result in millimetres, with witness coordinates, contact tolerance and a flag indicating whether the sweep completed.</td></tr>
+            </tbody>
+          </table>
+          <p>The browser embed uses display geometry. A native BRep gap comes from a separate native job and carries its own completion and fidelity information.</p>
+        </section>
+        <section class="doc-section" id="evidence">
+          <h2>Verification and roadmap</h2>
+          <p>Chrome integration opened a seven-component STEP assembly, fit the model, moved and flipped a cross section, retained the model after a malformed STEP import, and opened and fit a DXF drawing. HTTP checks covered bearer authentication, sharing scope and request limits. Native job transport tests used seeded results.</p>
+          <p><strong>Planned API coverage</strong> includes CAD authoring and experiments in mech Step, motion and repeatable clearance studies, drawing and mesh exports, rendering, and reviewed KiCad collaboration. Full viewer-to-API parity is in development. Editing capabilities are experimental.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="shell"><a href="index.html">step3 CAD</a><a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></footer>
+</body>
+</html>
