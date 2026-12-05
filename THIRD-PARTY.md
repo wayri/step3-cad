@@ -1,6 +1,6 @@
 # Third-party components and samples
 
-STEP1 application files listed in MPL-FILES.txt are copyright © 2026 Yawar B
+step3 CAD application files listed in MPL-FILES.txt are copyright © 2026 Yawar B
 (wayri) and are offered under Mozilla Public License 2.0. Copies of the
 third-party license texts accompany the relevant assets.
 
@@ -42,5 +42,5 @@ cmake --build occt-build --parallel 4
 ```
 
 Copy the resulting `occt-import-js.js` and `occt-import-js.wasm` into
-`engine/occt/` in the STEP1 distribution. Set `-sDYNAMIC_EXECUTION=0` so the
+`engine/occt/` in the step3 CAD distribution. Set `-sDYNAMIC_EXECUTION=0` so the
 worker loads under the application's Content Security Policy.

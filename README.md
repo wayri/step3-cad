@@ -3,11 +3,11 @@
 <p><img src="docs/step3-cad.svg" alt="step3 CAD logo" width="159" height="58"></p>
 
 [![License: MPL 2.0](https://img.shields.io/badge/License-MPL--2.0-426799)](LICENSE)
-[![GitHub release](https://img.shields.io/github/v/release/wayri/step1)](https://github.com/wayri/step1/releases/latest)
+[![GitHub release](https://img.shields.io/github/v/release/wayri/step3-cad)](https://github.com/wayri/step3-cad/releases/latest)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome-Web%20Store-426799?logo=googlechrome)](https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj)
-[![WebView guide](https://img.shields.io/badge/step3c-WebView-426799)](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html)
+[![WebView guide](https://img.shields.io/badge/step3c-WebView-426799)](https://wayri.github.io/step3-cad/webview.html)
 
-[Product site](https://step1-cad-viewer.yawarore720.chatgpt.site/) · [Wayri project page](https://wayri.github.io/step3-cad/) · [GitHub Pages](https://wayri.github.io/step1/) · [WebView documentation](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html) · [Releases](https://github.com/wayri/step1/releases/latest)
+[Product site](https://wayri.github.io/step3-cad/) · [Wayri project page](https://wayri.github.io/projects/step3-cad/) · [WebView documentation](https://wayri.github.io/step3-cad/webview.html) · [Releases](https://github.com/wayri/step3-cad/releases/latest)
 
 step3 CAD is a loopback CAD inspection, modeling and drawing workspace. The browser
 can view STEP meshes and drawings. Native solid modeling and exact geometric
@@ -23,13 +23,13 @@ using them in design or manufacturing decisions.
 
 ## step3c WebView
 
-The development SDK `@wayri/step3c-webview` embeds a local viewer and exposes commands to open files, fit the viewport and move a model section. A scoped, read-only HTTP API and one MCP tool share a discoverable catalog for project metadata, native jobs and existing static gap results. The SDK is available as a local development package. [Read setup, examples and current coverage](https://step1-cad-viewer.yawarore720.chatgpt.site/webview.html).
+The development SDK `@wayri/step3c-webview` embeds a local viewer and exposes commands to open files, fit the viewport and move a model section. A scoped, read-only HTTP API and one MCP tool share a discoverable catalog for project metadata, native jobs and existing static gap results. The SDK is available as a local development package. [Read setup, examples and current coverage](https://wayri.github.io/step3-cad/webview.html).
 
 ## Use with an AI assistant
 
 Use the [step3 CAD skill](.agents/skills/step3-cad/SKILL.md) for model and drawing inspection, saved views, and WebView integration. Open the repository in Codex, Gemini CLI, or GitHub Copilot to use the shared workspace skill. Claude Code can use the [project entry](.claude/skills/step3-cad/SKILL.md) with `/step3-cad`.
 
-For assistants that accept files or URLs, provide [SKILL.md](https://raw.githubusercontent.com/wayri/step1/main/.agents/skills/step3-cad/SKILL.md) or the [public assistant resource index](https://wayri.github.io/step1/llms.txt). WebView and MCP commands depend on the installed build and sources shared with the session.
+For assistants that accept files or URLs, provide [SKILL.md](https://raw.githubusercontent.com/wayri/step3-cad/main/.agents/skills/step3-cad/SKILL.md) or the [public assistant resource index](https://wayri.github.io/step3-cad/llms.txt). WebView and MCP commands depend on the installed build and sources shared with the session.
 
 ## Start locally
 
@@ -69,7 +69,7 @@ python -B server.py --freecad-python "PATH/TO/FREECAD/PYTHON"
 
 PDF generation uses ReportLab in the Python runtime performing the generation,
 with Pillow for image-backed sheets. Blender is optional for Cycles rendering.
-STEP1 uses the installed KiCad Python environment for PCB operations. Set
+step3 CAD uses the installed KiCad Python environment for PCB operations. Set
 `STEP1_KICAD_PYTHON` to the Python executable that can import `pcbnew` when
 the Windows KiCad 10 default path does not apply. A KiCad 10.0.6 Windows STEP
 export crash has been observed on several boards. The optional external ECAD
@@ -95,7 +95,7 @@ decimal separator. Geometry and inspection JSON retain millimetres and degrees.
 
 Use **Annotate view** in the 3D toolbar to draw pen strokes, point with arrows,
 or place text. Select **Done** to navigate normally. Use **Annotate view** again
-to return to the marked camera. Portable STEP1 projects preserve the markup,
+to return to the marked camera. Portable `.step3` projects preserve the markup,
 and PNG exports include visible marks.
 
 ## Development
@@ -111,8 +111,8 @@ node --test test_mech_sketch.mjs test_mechanism.mjs test_step1_archive.mjs test_
 Run `python -B -m unittest test_ecad_geometry test_ecad_mechanical` with
 FreeCAD Python for the native checks.
 
-New inspection projects use `.step3`. Legacy `.step1` projects remain readable. See [the project format](STEP1-FORMAT.md) for the project archive format and
+New inspection projects use `.step3`. Legacy `.step1` projects remain readable. See [the project format](STEP3-FORMAT.md) for the project archive format and
 [THIRD-PARTY.md](THIRD-PARTY.md) for dependency notices and the WebAssembly
-build. The top-level [LICENSE](LICENSE) applies to the STEP1 application source
+build. The top-level [LICENSE](LICENSE) applies to the step3 CAD application source
 listed in [MPL-FILES.txt](MPL-FILES.txt). Separately identified components and
 samples retain their stated terms.

@@ -7,9 +7,9 @@ description: Inspect STEP or STL assemblies, engineering drawings, and .step3 or
 
 ## Choose the interface
 
-- **Viewer:** Open the user-selected file, choose the component or drawing page, then fit the view. To inspect an assembly interior, set the section axis and move the section plane. Save a portable `.step3` inspection project when the user needs to reopen a STEP review with its source and view. Legacy `.step1` archives remain readable. Use the [project format](https://github.com/wayri/step1/blob/main/STEP1-FORMAT.md) for archive semantics.
+- **Viewer:** Open the user-selected file, choose the component or drawing page, then fit the view. To inspect an assembly interior, set the section axis and move the section plane. Save a portable `.step3` inspection project when the user needs to reopen a STEP review with its source and view. Legacy `.step1` archives remain readable. Use the [project format](https://github.com/wayri/step3-cad/blob/main/STEP3-FORMAT.md) for archive semantics.
 - **Native workspace:** Use the local FreeCAD-backed engine for supported exact geometric queries and experimental solid editing. A browser display mesh supports inspection, but dimensions and gaps inferred from tessellation are approximate. Identify the engine and method before reporting a result.
-- **WebView integration:** Use the [step3c WebView guide](https://wayri.github.io/step1/webview.html). The embed can open a local browser File, fit a document, describe what is open, and set a model section. The Node client and MCP use a read-only inspection catalog in the development build. Check the installed build before expecting those interfaces. Keep the HTTP bearer in a trusted local process.
+- **WebView integration:** Use the [step3c WebView guide](https://wayri.github.io/step3-cad/webview.html). The embed can open a local browser File, fit a document, describe what is open, and set a model section. The Node client and MCP use a read-only inspection catalog in the development build. Check the installed build before expecting those interfaces. Keep the HTTP bearer in a trusted local process.
 
 ## Inspect through MCP or HTTP
 
