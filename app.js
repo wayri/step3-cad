@@ -7,8 +7,9 @@ import {MechPanel} from '/mech-panel.mjs';
 import {ViewportSketch} from '/mech-sketch.mjs';
 import {MechManipulator} from '/mech-manipulator.mjs';
 import {MAX_STEP_PROJECT_SOURCE,readStepProject,writeStepProject} from '/step1-archive.mjs';
-import {applyInspectionView,captureInspectionView,validateInspectionView} from '/inspection-view.mjs';
+import {applyInspectionView,captureInspectionView,MAX_REVIEW_VIEWS,validateInspectionView} from '/inspection-view.mjs';
 import {ViewAnnotations} from '/annotations.mjs';
+import {reviewImage,reviewReport} from '/review-report.mjs';
 import {MechanismPanel} from '/mechanism-panel.mjs';
 import {EdgeFinishPanel} from '/edge-finish-panel.mjs';
 import {materials,partMass,assemblyMass,assignDensity} from '/mass-properties.mjs';
@@ -74,9 +75,9 @@ function resetRemoval(){if(removalBusy&&removalJob){const job=removalJob;removal
 
 function closeExplode(){$('explode-panel').hidden=true;syncRails();}
 $('explode-panel').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeExplode();$('explode-toggle').focus();}});
-function closeRight(){mechPanel?.close();scene.setColorEditing(false);$('inspector').hidden=true;document.body.classList.remove('inspector-open','ecad-mode');$('ecad-mode').setAttribute('aria-pressed','false');$('assembly-studio-mode')?.setAttribute('aria-pressed','false');$('dfm-review-mode')?.setAttribute('aria-pressed','false');rightPanel=null;syncRails();}
-function showInspector(mode){closeExplode();scene.setColorEditing(mode==='color');if(mode==='color')refreshColor();if(mode==='mech')mechPanel?.open();else mechPanel?.close();if(mode==='assembly-studio')assemblyStudio?.syncSelection();if(mode==='materials')refreshMass();if(mode==='export')refreshExport();if(mode==='print')printTools.open();if(mode==='render')renderPanel.open();else renderPanel?.close();rightPanel=mode;document.body.classList.toggle('ecad-mode',mode==='ecad');$('ecad-mode').setAttribute('aria-pressed',String(mode==='ecad'));$('assembly-studio-mode')?.setAttribute('aria-pressed',String(mode==='assembly-studio'));$('dfm-review-mode')?.setAttribute('aria-pressed',String(mode==='dfm-review'));$('inspect-mode').setAttribute('aria-pressed',String(!fileEditEnabled&&!mechMode&&mode!=='ecad'&&mode!=='assembly-studio'&&mode!=='dfm-review'));$('inspector').hidden=false;document.body.classList.add('inspector-open');for(const [key,id] of Object.entries({settings:'settings-panel',properties:'properties-panel',measurement:'measurement-panel',section:'section-panel',gap:'gap-panel',materials:'materials-panel',color:'color-panel',render:'render-panel',export:'export-panel',formats:'formats-panel',print:'print-panel',mech:'mech-panel',ecad:'ecad-panel','assembly-studio':'assembly-studio-panel','dfm-review':'dfm-review-panel'}))$(id).hidden=key!==mode;$('inspector-title').textContent=({settings:'Settings',properties:'Properties',measurement:'Measure',section:'Cross section',gap:'Minimum gap',materials:'Materials & mass',color:'Component color',render:'Photoreal render',export:'Save & export',formats:'Supported formats',print:'3D printing',mech:'mech Step',ecad:'ECAD / MCAD project','assembly-studio':'Assembly & ECAD/MCAD','dfm-review':'DFM & Quick Review'})[mode];syncRails();}
-function syncRails(){$('explode-toggle').disabled=scene.parts.length<2||loadBusy;for(const [id,active] of [['inspector-toggle',rightPanel==='properties'],['gap-toggle',rightPanel==='gap'],['explode-toggle',!$('explode-panel').hidden]])$(id).setAttribute('aria-pressed',String(active));if(interaction){$('measure').setAttribute('aria-pressed',String(interaction.measuring));$('section').setAttribute('aria-pressed',String(scene.sectionEnabled));}}
+function closeRight(){mechPanel?.close();closeAssemblyTools();scene.setColorEditing(false);$('inspector').hidden=true;document.body.classList.remove('inspector-open','ecad-mode');$('ecad-mode').setAttribute('aria-pressed','false');$('assembly-studio-mode')?.setAttribute('aria-pressed','false');$('dfm-review-mode')?.setAttribute('aria-pressed','false');rightPanel=null;syncRails();}
+function showInspector(mode){closeExplode();if(mode!=='assembly-studio')closeAssemblyTools();scene.setColorEditing(mode==='color');if(mode==='color')refreshColor();if(mode==='mech')mechPanel?.open();else mechPanel?.close();if(mode==='assembly-studio'&&assemblyStudio)syncAssemblySelection();if(mode==='materials')refreshMass();if(mode==='export')refreshExport();if(mode==='review')syncReview();if(mode==='print')printTools.open();if(mode==='render')renderPanel.open();else renderPanel?.close();rightPanel=mode;document.body.classList.toggle('ecad-mode',mode==='ecad');$('ecad-mode').setAttribute('aria-pressed',String(mode==='ecad'));$('assembly-studio-mode')?.setAttribute('aria-pressed',String(mode==='assembly-studio'));$('dfm-review-mode')?.setAttribute('aria-pressed',String(mode==='dfm-review'));$('inspect-mode').setAttribute('aria-pressed',String(!fileEditEnabled&&!mechMode&&mode!=='ecad'&&mode!=='assembly-studio'&&mode!=='dfm-review'));$('inspector').hidden=false;document.body.classList.add('inspector-open');for(const [key,id] of Object.entries({settings:'settings-panel',properties:'properties-panel',measurement:'measurement-panel',section:'section-panel',gap:'gap-panel',materials:'materials-panel',color:'color-panel',render:'render-panel',export:'export-panel',review:'review-panel',formats:'formats-panel',print:'print-panel',mech:'mech-panel',ecad:'ecad-panel','assembly-studio':'assembly-studio-panel','dfm-review':'dfm-review-panel'}))$(id).hidden=key!==mode;$('inspector-title').textContent=({settings:'Settings',properties:'Properties',measurement:'Measure',section:'Cross section',gap:'Minimum gap',materials:'Materials & mass',color:'Component color',render:'Photoreal render',export:'Save & export',review:'Review views',formats:'Supported formats',print:'3D printing',mech:'mech Step',ecad:'ECAD / MCAD project','assembly-studio':'Assembly & ECAD/MCAD','dfm-review':'DFM & Quick Review'})[mode];syncRails();}
+function syncRails(){$('explode-toggle').disabled=scene.parts.length<2||loadBusy;for(const [id,active] of [['inspector-toggle',rightPanel==='properties'],['review-toggle',rightPanel==='review'],['gap-toggle',rightPanel==='gap'],['explode-toggle',!$('explode-panel').hidden]])$(id).setAttribute('aria-pressed',String(active));if(interaction){$('measure').setAttribute('aria-pressed',String(interaction.measuring));$('section').setAttribute('aria-pressed',String(scene.sectionEnabled));}}
 function selectionMode(value){$('selection-filter').value=value;interaction.setMode(value);document.querySelectorAll('[data-select]').forEach(button=>{const active=button.dataset.select===value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});const labels={auto:'Auto',vertex:'Point',edge:'Edge',face:'Surface',component:'Part'};$('snap-resolved').textContent=(labels[value]||value).toUpperCase();}
 let ecadWorkspace,assemblyStudio,dfmReviewPanel,drawingViewer,renderPanel,mechPanel,mechManipulator,mechanismPanel,finishPanel,mechCurves,viewportSketch,drawRequested=false,handleMode="translate",mechMode=false,activeMechDocumentId=null,drawingFile=null;
 let scene,interaction,importer,selected=null,currentModel=null,lastGap=null,noticeTimer,loadBusy=false,lastInspectionSnap=null;
@@ -115,7 +116,60 @@ function showSummary(){const parts=scene.parts,triangles=parts.reduce((s,p)=>s+p
  const h=document.createElement('h2');h.textContent=`${parts.length} component${parts.length===1?'':'s'}`;const note=document.createElement('p');note.className='hint';note.textContent=(currentModel?.native&&currentModel?.metadata?.geometryKind!=='mesh'?'Volume is a component sum; overlapping regions count more than once.':'Mesh measurements are estimates.')+' '+(currentModel?.metadata?.warnings||[]).join(' ');
  $('model-summary').replaceChildren(h,definitionList([['Dimensions',scene.size.toArray().map(n=>formatValue(n,'length',false)).join(' × ')+' '+unitLabel('length')],['Surface area',formatValue(area,'area')],['Sum volumes',volume===null?'Not available':formatValue(volume,'volume')],['Triangles',fmt(triangles)]]),note);$('status').textContent=`${parts.length} components · ${fmt(triangles)} triangles`;
 }
-function tree(){const hasHidden=scene.parts.some(part=>!part.mesh.visible);$('isolate').disabled=!selected;$('invert-visibility').disabled=!scene.parts.length||(!selected&&!hasHidden);$('hide').disabled=!selected||!selected.mesh.visible;$('deselect').disabled=!selected;$('show-all').disabled=!hasHidden;if($('assembly').hidden)return;const query=$('search').value.toLocaleLowerCase(),matches=scene.parts.filter(p=>p.name.toLocaleLowerCase().includes(query));$('tree').replaceChildren();const visible=matches.slice(0,250);if(selected&&matches.includes(selected)&&!visible.includes(selected))visible[visible.length-1]=selected;let selectedRow=null;for(const part of visible){const row=document.createElement('div');row.className='component'+(part===selected?' selected':'');if(part===selected)selectedRow=row;const swatch=document.createElement('span');swatch.className='swatch';swatch.style.background='#'+part.color.getHexString();const button=document.createElement('button');button.className='select-component';button.textContent=part.name;button.title=[...(part.assemblyPath||[]),part.name].join(' / ');button.onclick=()=>selectFeature({kind:'component',part});const visibility=document.createElement('button');visibility.className='visibility';visibility.append(icon(part.mesh.visible?'eye':'eye-off'));visibility.setAttribute('aria-label',`${part.mesh.visible?'Hide':'Show'} ${part.name}`);visibility.onclick=()=>{part.mesh.visible=!part.mesh.visible;interaction.version++;tree();scene.invalidate();};row.append(swatch,button,visibility);$('tree').append(row);}if(selectedRow)selectedRow.scrollIntoView?.({block:'nearest'});if(matches.length>250){const note=document.createElement('p');note.className='hint';note.textContent=`Showing 250 of ${matches.length}; narrow the search.`;$('tree').append(note);}}
+const componentRows=new Map();
+let hoveredTreeRow=null;
+function syncTreeHover(part){
+ const row=componentRows.get(part);
+ if(row===hoveredTreeRow)return;
+ hoveredTreeRow?.classList.remove('viewport-hover');
+ hoveredTreeRow=row;
+ row?.classList.add('viewport-hover');
+}
+function tree({revealSelection=false}={}){
+ const hasHidden=scene.parts.some(part=>!part.mesh.visible);
+ $('isolate').disabled=!selected;
+ $('invert-visibility').disabled=!scene.parts.length||(!selected&&!hasHidden);
+ $('hide').disabled=!selected||!selected.mesh.visible;
+ $('deselect').disabled=!selected;
+ $('show-all').disabled=!hasHidden;
+ if($('assembly').hidden){componentRows.clear();hoveredTreeRow=null;return;}
+ const query=$('search').value.trim().toLocaleLowerCase();
+ const matches=scene.parts.filter(part=>part.name.toLocaleLowerCase().includes(query));
+ const visible=matches.slice(0,250);
+ if(selected&&!visible.includes(selected))visible.unshift(selected);
+ const list=$('tree');
+ const focusedPart=[...componentRows].find(([,row])=>row.contains(document.activeElement))?.[0];
+ list.replaceChildren();
+ componentRows.clear();
+ for(const part of visible){
+  const row=document.createElement('div');
+  row.className='component'+(part===selected?' selected':'');
+  const swatch=document.createElement('span');
+  swatch.className='swatch';swatch.style.background='#'+part.color.getHexString();
+  const button=document.createElement('button');
+  button.className='select-component';button.textContent=part.name;
+  button.title=[...(part.assemblyPath||[]),part.name].join(' / ');
+  button.setAttribute('aria-pressed',String(part===selected));
+  button.onclick=()=>selectFeature({kind:'component',part});
+  const preview=()=>{if(part.mesh.visible)scene.showHover({kind:'component',part});};
+  button.onpointerenter=button.onfocus=preview;
+  button.onpointerleave=button.onblur=()=>{if(scene.hoveredComponent===part)scene.showHover(null);};
+  const visibility=document.createElement('button');
+  visibility.className='visibility';visibility.append(icon(part.mesh.visible?'eye':'eye-off'));
+  visibility.setAttribute('aria-label',(part.mesh.visible?'Hide ':'Show ')+part.name);
+  visibility.onclick=()=>{part.mesh.visible=!part.mesh.visible;interaction.version++;tree();scene.invalidate();};
+  row.append(swatch,button,visibility);
+  list.append(row);
+  componentRows.set(part,row);
+ }
+ componentRows.get(focusedPart)?.querySelector('.select-component')?.focus({preventScroll:true});
+ if(revealSelection)componentRows.get(selected)?.scrollIntoView?.({block:'nearest'});
+ syncTreeHover(scene.hoveredComponent);
+ if(matches.length>250){
+  const note=document.createElement('p');note.className='hint';
+  note.textContent='Showing 250 of '+matches.length+'; narrow the search.';list.append(note);
+ }
+}
 function selectFeature(snap,cursor){
  if(finishPanel?.acceptPick(snap))return;
  if(mechanismPanel?.acceptPick(snap))return;
@@ -128,7 +182,12 @@ function inspectFeature(snap,cursor){
   if(curve){mechPanel.selectObject(curve.userData.objectId);return;}
  }
  if(mechMode&&!snap){mechPanel.selected=null;mechManipulator.detach();syncMechToolbar();}
- lastInspectionSnap=snap;ecadWorkspace?.selected(snap?.part);if(mechMode&&snap?.part?.objectId){selected=snap.part;scene.selectPart(selected);mechPanel.selectObject(selected.objectId);if(rightPanel==='materials')refreshMass();if(rightPanel==='color')refreshColor();tree();return;}selected=snap?.part||null;scene.selectPart(selected,snap&&snap.kind!=='component'?snap:null);$('selection').hidden=!selected;if(selected){document.body.classList.remove('landing');$('welcome').hidden=true;document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('selected-name').textContent=selected.name;const entries=[['Selection',snap.kind],['Dimensions',dimensions(selected.stats)],['Surface area',formatValue(selected.stats.area,'area')],[selected.stats.exact?'CAD volume':'Mesh volume',selected.stats.volume===null?'Not available':formatValue(selected.stats.volume,'volume')]];if(snap.kind==='vertex')entries.unshift(['Vertex',String(snap.id)],['Source XYZ',snap.point.map((v,i)=>formatValue(v+scene.origin[i],'length',false)).join(', ')+' '+unitLabel('length')]);if(snap.kind==='edge')entries.unshift(['Edge',String(snap.id)],['Curve',snap.edge.type],['Edge length',formatValue(snap.edge.length,'length')]);if(snap.kind==='face'){const faceEntries=[['Surface',snap.face.type]];if(Number.isFinite(snap.face.area))faceEntries.push(['Face area',formatValue(snap.face.area,'area')]);entries.unshift(['Face',String(snap.id)],...faceEntries);}$('selected-stats').replaceChildren(definitionList(entries));if(rightPanel!=='color'&&rightPanel!=='materials'&&rightPanel!=='settings'&&!document.body.classList.contains('ecad-review-active')&&!document.body.classList.contains('ecad-mode'))showInspector('properties');}if(rightPanel==='materials')refreshMass();if(rightPanel==='color')refreshColor();tree();}
+ lastInspectionSnap=snap;ecadWorkspace?.selected(snap?.part);if(mechMode&&snap?.part?.objectId){selected=snap.part;scene.selectPart(selected);mechPanel.selectObject(selected.objectId);if(rightPanel==='materials')refreshMass();if(rightPanel==='color')refreshColor();tree({revealSelection:true});return;}selected=snap?.part||null;scene.selectPart(selected,snap&&snap.kind!=='component'?snap:null);$('selection').hidden=!selected;if(selected){document.body.classList.remove('landing');$('welcome').hidden=true;document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('selected-name').textContent=selected.name;const entries=[['Selection',snap.kind],['Dimensions',dimensions(selected.stats)],['Surface area',formatValue(selected.stats.area,'area')],[selected.stats.exact?'CAD volume':'Mesh volume',selected.stats.volume===null?'Not available':formatValue(selected.stats.volume,'volume')]];if(snap.kind==='vertex')entries.unshift(['Vertex',String(snap.id)],['Source XYZ',snap.point.map((v,i)=>formatValue(v+scene.origin[i],'length',false)).join(', ')+' '+unitLabel('length')]);if(snap.kind==='edge')entries.unshift(['Edge',String(snap.id)],['Curve',snap.edge.type],['Edge length',formatValue(snap.edge.length,'length')]);if(snap.kind==='face'){const faceEntries=[['Surface',snap.face.type]];if(Number.isFinite(snap.face.area))faceEntries.push(['Face area',formatValue(snap.face.area,'area')]);entries.unshift(['Face',String(snap.id)],...faceEntries);}$('selected-stats').replaceChildren(definitionList(entries));if(!rightPanel&&!document.body.classList.contains('ecad-review-active')&&!interaction.measuring)showInspector('properties');}
+ if(rightPanel==='materials')refreshMass();
+ if(rightPanel==='color')refreshColor();
+ if(rightPanel==='assembly-studio')syncAssemblySelection();
+ tree({revealSelection:true});
+}
 function showMeasurement(result,anchors=[]){
  $('measure-label').hidden=!result;
  if(result){const value=result.value??result.distance,unit=result.unit||'mm',label=`${result.preview?'Hover · ':''}${formatValue(value,unit==='°'?'angle':unit==='mm²'?'area':unit==='mm³'?'volume':unit==='mm⁻¹'?'curvature':'length')}`;$('distance').textContent=label;$('measure-label').textContent=label;$('measurement-caption').textContent=result.kind||result.axis||'Distance';let details=result.details||'';if(result.kind==='length'&&details.includes(' · radius '))details=details.split(' · radius ')[0];if(result.delta)details=`ΔX ${formatValue(result.delta[0],'length',false)} · ΔY ${formatValue(result.delta[1],'length',false)} · ΔZ ${formatValue(result.delta[2],'length')}`;if(result.principalCurvatures)details+=` · κ₁ ${formatValue(result.principalCurvatures[0],'curvature',false)}, κ₂ ${formatValue(result.principalCurvatures[1],'curvature')} · R₁ ${result.principalRadii[0]==null?'∞':formatValue(result.principalRadii[0],'length',false)}, R₂ ${result.principalRadii[1]==null?'∞':formatValue(result.principalRadii[1],'length')}`;$('measurement-detail').textContent=details+(result.preview?' · Click to pin':'');}
@@ -143,21 +202,17 @@ async function probeMeasurement(kind,snap,preview){
 }
 
 function hoverReadout(snap){const el=$('hover-readout');el.hidden=!snap;if(!snap)return;let text;if(snap.kind==='edge')text=`Length ${formatValue(snap.edge.length,'length')}${snap.edge.radius?' · R '+formatValue(snap.edge.radius,'length'):''}`;else if(snap.kind==='face')text=Number.isFinite(snap.face.area)?`Area ${formatValue(snap.face.area,'area')} · ${snap.face.type}`:snap.face.type;else if(snap.kind==='component')text=snap.part.stats.volume==null?'Open component · volume unavailable':`Volume ${formatValue(snap.part.stats.volume,'volume')}`;else text=snap.point.map((v,i)=>formatValue(v+scene.origin[i],'length',false)).join(', ')+' '+unitLabel('length');el.textContent=text;}
-interaction=new InspectionInteraction(scene,{onCurveHover:hoverMechCurve,onHover:snap=>{hoverReadout(snap);$('snap-resolved').textContent=snap?`${snap.kind.toUpperCase()}${snap.id===undefined?'':' '+snap.id}`:(interaction?.mode||'auto').toUpperCase();},onSelect:selectFeature,onMeasurement:showMeasurement,onProbe:probeMeasurement,onSectionMove:value=>{scene.setSection(scene.sectionEnabled,scene.sectionAxis,value,scene.sectionFlip);syncSectionUI();interaction.version++;},onNotice:message=>notice(message)});
+interaction=new InspectionInteraction(scene,{onCurveHover:hoverMechCurve,onHover:snap=>{syncTreeHover(snap?.part);hoverReadout(snap);$('snap-resolved').textContent=snap?`${snap.kind.toUpperCase()}${snap.id===undefined?'':' '+snap.id}`:(interaction?.mode||'auto').toUpperCase();},onSelect:selectFeature,onMeasurement:showMeasurement,onProbe:probeMeasurement,onSectionMove:value=>{scene.setSection(scene.sectionEnabled,scene.sectionAxis,value,scene.sectionFlip);syncSectionUI();interaction.version++;},onNotice:message=>notice(message)});
 function setBusy(value){loadBusy=value;$('new-workspace').disabled=value;$('loading').hidden=!value;$('open').disabled=value;$('edit-open-file').disabled=value;syncRails();syncHistory();}
-function loaded(model){projectDestination=null;workspaceHistory.clear();viewportAnnotations.reset();resetRemoval();mechManipulator?.detach();hoverMechCurve(null);mechCurves=null;leaveDrawing();renderPanel?.reset();probeCache.clear();document.body.classList.remove('landing');document.body.classList.add('has-model');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('return-model').hidden=false;closeLeft();closeRight();closeExplode();currentModel=model;if(!mechMode)fileEditEnabled=false;syncEditAction();lastGap=null;selected=null;interaction.reset();$('selection').hidden=true;$('filename').textContent=model.name;$('welcome').hidden=true;$('search').value='';$('explode').disabled=false;$('explode').value=0;$('explode-value').textContent='0%';$('explode-reset').disabled=true;$('section-panel').hidden=true;$('section').classList.remove('active');$('measurement-panel').hidden=true;$('measure').classList.remove('active');interaction.setMeasure(false);$('report').disabled=false;$('bounds-check').disabled=false;$('gap-focus').disabled=true;$('checks').textContent=model.native?'Finding the global minimum BRep gap…':'Exact clearance checks are available in the native workspace.';$('engine-label').textContent=model.native?'Native FreeCAD':'Browser WASM';showSummary();tree();syncExplode();syncRails();setBusy(false);
+function loaded(model){rememberedView=null;$('restore-view').disabled=true;projectDestination=null;workspaceHistory.clear();viewportAnnotations.reset();resetRemoval();mechManipulator?.detach();hoverMechCurve(null);mechCurves=null;leaveDrawing();renderPanel?.reset();probeCache.clear();document.body.classList.remove('landing');document.body.classList.add('has-model');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('return-model').hidden=false;closeLeft();closeRight();closeExplode();currentModel=model;if(!mechMode)fileEditEnabled=false;syncEditAction();lastGap=null;selected=null;interaction.reset();$('selection').hidden=true;$('filename').textContent=model.name;$('welcome').hidden=true;$('search').value='';$('explode').disabled=false;$('explode').value=0;$('explode-value').textContent='0%';$('explode-reset').disabled=true;$('section-panel').hidden=true;$('section').classList.remove('active');$('measurement-panel').hidden=true;$('measure').classList.remove('active');interaction.setMeasure(false);$('report').disabled=false;$('bounds-check').disabled=false;$('gap-focus').disabled=true;$('checks').textContent=model.native?'Finding the global minimum BRep gap…':'Exact clearance checks are available in the native workspace.';$('engine-label').textContent=model.native?'Native FreeCAD':'Browser WASM';showSummary();tree();syncExplode();syncRails();setBusy(false);
+ resetReview(model.inspectionView?.review);
  $('inspection-view-name').value=model.inspectionView?.name||'Inspection view';
  $('view-name').textContent=model.inspectionView?'SAVED VIEW':'ISOMETRIC';
  if(model.inspectionView){
-  const {selected:restored,unresolved}=applyInspectionView(scene,model.inspectionView,model.native);
-  viewportAnnotations.reset(model.inspectionView.annotations);
-  selectionMode(model.inspectionView.filter);
-  if(restored){selectFeature({kind:'component',part:restored});closeRight();}
-  $('mode-label').textContent=scene.edgeVisible?'SHADED WITH EDGES':'SHADED';
-  $('appearance').setAttribute('aria-pressed',String(scene.edgeVisible));
-  $('appearance').classList.toggle('active',scene.edgeVisible);
-  syncSectionUI();syncRails();tree();
-  notice(unresolved?`Opened ${model.inspectionView.name}. Some component references could not be matched.`:`Opened ${model.inspectionView.name}.`,!!unresolved);
+  const unresolved=restoreReviewView(model.inspectionView);
+  if(rightPanel==='properties')closeRight();
+  if(savedReviewViews.length)showInspector('review');
+  notice(unresolved?'Opened the review. Some component references could not be matched.':'Opened '+model.inspectionView.name+'.',!!unresolved);
  }
 }
 function selectedGap(){if(!lastGap||lastGap.state!=='ready')return null;return $('gap-kind').value==='positive'?lastGap.minimumPositive:lastGap.minimum;}
@@ -223,14 +278,21 @@ $('browse-samples').onclick=()=>{
  $('library').querySelector('[data-library-filter][aria-pressed=true]').focus();
 };
 $('landing-open').onclick=()=>$('open').click();$('start-toggle').onclick=()=>{if(fileEditEnabled)setFileEditing(false);ecadWorkspace?.closeReview();leaveDrawing();closeLeft();closeRight();document.body.classList.add('landing');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=true);$('welcome').hidden=false;};$('return-model').onclick=()=>{document.body.classList.remove('landing');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);tree();$('welcome').hidden=true;};$('viewport').addEventListener('dragover',e=>e.preventDefault());$('viewport').addEventListener('drop',e=>{e.preventDefault();if(!loadBusy)openFile(e.dataTransfer.files[0]);});
-$('search').oninput=tree;$('selection-filter').onchange=()=>selectionMode($('selection-filter').value);document.querySelectorAll('[data-select]').forEach(button=>button.onclick=()=>selectionMode(button.dataset.select));$('assembly-toggle').onclick=()=>{const open=$('assembly').hidden;closeLeft();if(open){$('assembly').hidden=false;$('assembly-toggle').setAttribute('aria-pressed','true');tree();}};$('library-toggle').onclick=()=>{const open=$('library').hidden;closeLeft();if(open){$('library').hidden=false;$('library-toggle').setAttribute('aria-pressed','true');}};document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.dataset.close==='left'?closeLeft():button.dataset.close==='explode'?closeExplode():closeRight());$('inspector-toggle').onclick=()=>rightPanel==='properties'?closeRight():showInspector('properties');$('gap-toggle').onclick=()=>rightPanel==='gap'?closeRight():showInspector('gap');$('explode-toggle').onclick=()=>{const open=$('explode-panel').hidden;closeRight();$('explode-panel').hidden=!open;syncExplode();syncRails();if(open)checkRemoval();};$('explode-reset').onclick=()=>setExplosion(0);document.addEventListener('pointerdown',event=>{if(!$('explode-panel').hidden&&!$('explode-panel').contains(event.target)&&!$('explode-toggle').contains(event.target))closeExplode();});
-$('show-all').onclick=()=>{scene.parts.forEach(p=>p.mesh.visible=true);tree();interaction.version++;scene.invalidate();};$('deselect').onclick=()=>selectFeature(null);$('hide').onclick=()=>{if(selected){selected.mesh.visible=false;selectFeature(null);scene.invalidate();}};$('isolate').onclick=()=>{if(selected){scene.parts.forEach(p=>p.mesh.visible=p===selected);tree();scene.fit();}};$('invert-visibility').onclick=()=>{if(!scene.parts.length)return;const anyHidden=scene.parts.some(p=>!p.mesh.visible);if(anyHidden){scene.parts.forEach(p=>{p.mesh.visible=!p.mesh.visible;});if(selected&&!selected.mesh.visible)selectFeature(null);}else if(selected){selected.mesh.visible=false;selectFeature(null);}else{notice('Select a part or hide parts first to reverse visibility.');return;}interaction.version++;tree();scene.invalidate();};
+$('search').oninput=()=>tree();$('selection-filter').onchange=()=>selectionMode($('selection-filter').value);document.querySelectorAll('[data-select]').forEach(button=>button.onclick=()=>selectionMode(button.dataset.select));$('assembly-toggle').onclick=()=>{const open=$('assembly').hidden;closeLeft();if(open){$('assembly').hidden=false;$('assembly-toggle').setAttribute('aria-pressed','true');tree();}};$('library-toggle').onclick=()=>{const open=$('library').hidden;closeLeft();if(open){$('library').hidden=false;$('library-toggle').setAttribute('aria-pressed','true');}};document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.dataset.close==='left'?closeLeft():button.dataset.close==='explode'?closeExplode():closeRight());$('inspector-toggle').onclick=()=>rightPanel==='properties'?closeRight():showInspector('properties');$('gap-toggle').onclick=()=>rightPanel==='gap'?closeRight():showInspector('gap');$('explode-toggle').onclick=()=>{const open=$('explode-panel').hidden;closeRight();$('explode-panel').hidden=!open;syncExplode();syncRails();if(open)checkRemoval();};$('explode-reset').onclick=()=>setExplosion(0);document.addEventListener('pointerdown',event=>{if(!$('explode-panel').hidden&&!$('explode-panel').contains(event.target)&&!$('explode-toggle').contains(event.target))closeExplode();});
+$('show-all').onclick=()=>{scene.parts.forEach(p=>p.mesh.visible=true);tree();interaction.version++;scene.invalidate();};$('deselect').onclick=()=>selectFeature(null);$('hide').onclick=()=>{if(selected){selected.mesh.visible=false;selectFeature(null);scene.invalidate();}};$('isolate').onclick=()=>{if(selected){scene.parts.forEach(p=>p.mesh.visible=p===selected);tree();scene.invalidate();}};$('invert-visibility').onclick=()=>{if(!scene.parts.length)return;const anyHidden=scene.parts.some(p=>!p.mesh.visible);if(anyHidden){scene.parts.forEach(p=>{p.mesh.visible=!p.mesh.visible;});if(selected&&!selected.mesh.visible)selectFeature(null);}else if(selected){selected.mesh.visible=false;selectFeature(null);}else{notice('Select a part or hide parts first to reverse visibility.');return;}interaction.version++;tree();scene.invalidate();};
 function fitInspectionView(view){
  const left=$('library').hidden?$('assembly'):$('library');
  const right=$('inspector');
  scene.fit(view,{leftInset:left.offsetWidth,rightInset:right.offsetWidth});
 }
-$('fit').onclick=()=>{if(mechMode)fitMechView();else if(!scene.parts.length&&mechCurves?.children.length)fitMechCurves();else fitInspectionView();};$('view-home').onclick=()=>{fitInspectionView('iso');$('view-name').textContent='ISOMETRIC';};$('roll-left').onclick=()=>scene.rollView(Math.PI/2);$('roll-right').onclick=()=>scene.rollView(-Math.PI/2);$('appearance').onclick=()=>{scene.setEdges(!scene.edgeVisible);$('mode-label').textContent=scene.edgeVisible?'SHADED WITH EDGES':'SHADED';$('appearance').setAttribute('aria-pressed',String(scene.edgeVisible));$('appearance').classList.toggle('active',scene.edgeVisible);};
+$('fit').onclick=()=>{if(mechMode&&!scene.parts.length)fitMechView();else if(!scene.parts.length&&mechCurves?.children.length)fitMechCurves();else fitInspectionView();};$('view-home').onclick=()=>{fitInspectionView('iso');$('view-name').textContent='ISOMETRIC';};$('roll-left').onclick=()=>scene.rollView(Math.PI/2);
+$('roll-right').onclick=()=>scene.rollView(-Math.PI/2);
+$('remember-view').onclick=()=>{
+ rememberedView=captureTransformCamera();
+ $('restore-view').disabled=false;
+ notice('Camera view remembered for this workspace.');
+};
+$('restore-view').onclick=()=>{if(rememberedView)restoreTransformCamera(rememberedView);};$('appearance').onclick=()=>{scene.setEdges(!scene.edgeVisible);$('mode-label').textContent=scene.edgeVisible?'SHADED WITH EDGES':'SHADED';$('appearance').setAttribute('aria-pressed',String(scene.edgeVisible));$('appearance').classList.toggle('active',scene.edgeVisible);};
 $('explode-apply').onclick=()=>{if(!selected)return;const value=$('explode-direction').value;if(value==='auto')delete removalOverrides[selected.id];else removalOverrides[selected.id]=value.split(',').map(Number);checkRemoval(true);};
 $('explode-recheck').onclick=()=>checkRemoval(true);
 $('explode-cancel').onclick=()=>{resetRemoval();removalError='Removal analysis cancelled.';syncExplode();};
@@ -275,7 +337,7 @@ document.addEventListener('keydown',event=>{if(event.defaultPrevented||document.
  if(!drawingFile&&!loadBusy&&!event.altKey&&['z','y'].includes(key)){
   const direction=key==='y'||event.shiftKey?'redo':'undo';
   if(!$('workspace-'+direction).disabled){event.preventDefault();changeHistory(direction);}
- }return;}if(drawingFile){if(event.key==='Escape')leaveDrawing();return;}const actions={'1':()=>selectionMode('auto'),'2':()=>selectionMode('vertex'),'3':()=>selectionMode('edge'),'4':()=>selectionMode('face'),'5':()=>selectionMode('component'),'?':()=>openHelp(false),f:()=>$('fit').click(),a:()=>$('assembly-toggle').click(),m:()=>$('measure').click(),s:()=>$('section').click(),i:()=>$('isolate').click(),I:()=>$('invert-visibility').click(),h:()=>$('hide').click(),Escape:()=>{if(finishPanel?.active){finishPanel.reset(false);return;}if(mechanismPanel?.pickMode){mechanismPanel.cancelPick();return;}if(viewportSketch?.active()){drawRequested=false;viewportSketch.reset();syncMechToolbar();return;}closeExplode();setMeasure(false);selectFeature(null);}};actions[event.key]?.();});
+ }return;}if(drawingFile){if(event.key==='Escape')leaveDrawing();return;}const actions={'1':()=>selectionMode('auto'),'2':()=>selectionMode('vertex'),'3':()=>selectionMode('edge'),'4':()=>selectionMode('face'),'5':()=>selectionMode('component'),'?':()=>openHelp(false),f:()=>$('fit').click(),a:()=>$('assembly-toggle').click(),m:()=>$('measure').click(),s:()=>$('section').click(),i:()=>$('isolate').click(),I:()=>$('invert-visibility').click(),h:()=>$('hide').click(),Escape:()=>{if(finishPanel?.active){finishPanel.reset(false);return;}if(mechanismPanel?.pickMode){mechanismPanel.cancelPick();return;}if(assemblyStudio?.drawing){assemblyStudio.setDrawing(false,{restore:true});return;}if(viewportSketch?.active()){drawRequested=false;viewportSketch.reset();syncMechToolbar();return;}closeExplode();setMeasure(false);selectFeature(null);}};actions[event.key]?.();});
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 function shaderParts(){return $('shader-scope').value==='all'?scene.parts:[selected].filter(Boolean);}
 function shaderFields(finish){
@@ -438,6 +500,7 @@ $('new-project-empty').onclick=async()=>{
  leaveDrawing();
  setMeasure(false);
  viewportAnnotations.reset();
+ resetReview();
  ecadWorkspace?.closeReview();
  mechPanel.clearDocument();
  activeMechDocumentId=null;
@@ -473,6 +536,144 @@ $('new-project-native').onclick=async()=>{
  mechPanel.$('name').value=name;
  await mechPanel.run(()=>mechPanel.action('new'));
 };
+let savedReviewViews=[], activeReviewView=null;
+
+function resetReview(review){
+ savedReviewViews=review?.views||[];
+ activeReviewView=review?.active??null;
+ $('review-name').value=savedReviewViews[activeReviewView]?.name||'View '+(savedReviewViews.length+1);
+ syncReview();
+}
+
+function captureReviewView(name,annotations){
+ return captureInspectionView(scene,{name,selected,filter:interaction.mode,native:currentModel?.native,annotations});
+}
+
+function restoreReviewView(view){
+ interaction.clearHover();
+ const {selected:part,unresolved}=applyInspectionView(scene,view,currentModel?.native);
+ viewportAnnotations.reset(view.annotations);
+ selectionMode(view.filter);
+ inspectFeature(part?{kind:'component',part}:null);
+ $('view-name').textContent='SAVED VIEW';
+ $('mode-label').textContent=scene.edgeVisible?'SHADED WITH EDGES':'SHADED';
+ $('appearance').setAttribute('aria-pressed',String(scene.edgeVisible));
+ $('appearance').classList.toggle('active',scene.edgeVisible);
+ interaction.version++;
+ syncSectionUI();
+ return unresolved;
+}
+
+function syncReview(){
+ const count=savedReviewViews.length, portable=!!portableSource()&&!activeMechDocumentId;
+ const list=$('review-list');
+ list.replaceChildren(...savedReviewViews.map((view,index)=>new Option(view.name,String(index))));
+ list.selectedIndex=activeReviewView??-1;
+ $('review-prev').disabled=!count||activeReviewView===0;
+ $('review-next').disabled=!count||activeReviewView===count-1;
+ $('review-remove').disabled=activeReviewView===null;
+ $('review-save-view').textContent=activeReviewView===null?'Save view':'Update view';
+ $('review-save-view').prepend(icon('save'));
+ $('review-download').disabled=!count;
+ $('review-project').disabled=!count||!portable||savingProject;
+ $('review-save-project').hidden=!(systemSavePicker||projectDestination);
+ $('review-save-project').disabled=!count||!portable||savingProject;
+ $('review-status').textContent=count
+  ? (activeReviewView===null?count+' saved · new view':(activeReviewView+1)+' of '+count+' saved views')
+  : 'Save this camera, section, and markup as a review view.';
+ $('review-share-note').textContent=portable
+  ? 'The HTML report includes images and labels. The .step3 file also includes the original STEP model for interactive review.'
+  : 'The HTML report includes images and labels. An original STEP file is required for an interactive .step3 review.';
+}
+
+function confirmLeavingMarkup(){
+ const saved=savedReviewViews[activeReviewView]?.annotations||[];
+ return JSON.stringify(viewportAnnotations.marks)===JSON.stringify(saved)||
+  confirm('Leave this view without saving its latest markup?');
+}
+
+function browseReview(index){
+ if(!savedReviewViews[index]||scene.explosion){syncReview();if(scene.explosion)notice('Collapse the exploded view to browse saved views.',true);return;}
+ if(!confirmLeavingMarkup()){syncReview();return;}
+ const view=savedReviewViews[index];
+ activeReviewView=index;
+ $('review-name').value=view.name;
+ if(restoreReviewView(view))notice('Some saved component references could not be matched.',true);
+ syncReview();
+}
+
+function saveReviewView(){
+ if(!scene.parts.length||scene.explosion){notice('Open an assembled 3D model to save a review view.',true);return;}
+ try{
+  if(activeReviewView===null&&savedReviewViews.length>=MAX_REVIEW_VIEWS)throw Error('A review holds up to '+MAX_REVIEW_VIEWS+' saved views.');
+  const name=$('review-name').value.trim()||'View '+(savedReviewViews.length+1);
+  const wasAnnotating=viewportAnnotations.active;
+  if(!viewportAnnotations.matches())viewportAnnotations.returnToView();
+  const view=captureReviewView(name,viewportAnnotations.snapshot());
+  viewportAnnotations.setActive(false);
+  activeReviewView??=savedReviewViews.length;
+  savedReviewViews[activeReviewView]=view;
+  $('review-name').value=name;
+  if(wasAnnotating||rightPanel!=='review')showInspector('review');
+  else syncReview();
+  notice('Saved '+name+'.');
+ }catch(error){notice(error.message,true);}
+}
+
+function downloadVisualReview(){
+ if(!savedReviewViews.length||scene.explosion){notice('Collapse the exploded view and save a review view.',true);return;}
+ const before=captureReviewView('Current view');
+ const feature=scene.selectedFeature, marks=viewportAnnotations.marks, pose=viewportAnnotations.pose;
+ const annotating=viewportAnnotations.active, cleared=viewportAnnotations.cleared;
+ try{
+  interaction.clearHover();
+  const pages=savedReviewViews.map(view=>{
+   const {selected:part}=applyInspectionView(scene,view,currentModel?.native);
+   scene.selectPart(part);
+   viewportAnnotations.reset(view.annotations);
+   scene.render();
+   return {...view,image:reviewImage(viewportAnnotations.composite())};
+  });
+  const name=currentModel?.name||'CAD assembly';
+  downloadBlob(reviewReport(name,pages),name.replace(/\.[^.]+$/,'')+'-review.html');
+  notice('Downloaded the visual review with '+pages.length+' views.');
+ }catch(error){notice(error.message,true);}
+ finally{
+  const {selected:part}=applyInspectionView(scene,before,currentModel?.native);
+  scene.selectPart(part,feature);
+  viewportAnnotations.reset(marks);
+  viewportAnnotations.pose=pose;
+  viewportAnnotations.cleared=cleared;
+  viewportAnnotations.setActive(annotating);
+  interaction.version++;
+ }
+}
+
+$('review-toggle').onclick=()=>rightPanel==='review'?closeRight():showInspector('review');
+$('review-save-view').onclick=$('annotation-save-review').onclick=saveReviewView;
+$('review-new-view').onclick=()=>{
+ if(!confirmLeavingMarkup())return;
+ activeReviewView=null;
+ viewportAnnotations.reset();
+ $('review-name').value='View '+(savedReviewViews.length+1);
+ syncReview();
+ $('review-name').focus();
+};
+$('review-markup').onclick=()=>{if(!viewportAnnotations.active)$('annotate').click();};
+$('review-list').onchange=()=>browseReview($('review-list').selectedIndex);
+$('review-prev').onclick=()=>browseReview(activeReviewView===null?savedReviewViews.length-1:activeReviewView-1);
+$('review-next').onclick=()=>browseReview(activeReviewView===null?0:activeReviewView+1);
+$('review-remove').onclick=()=>{
+ if(activeReviewView===null||!confirm('Remove this saved view from the review?'))return;
+ savedReviewViews.splice(activeReviewView,1);
+ activeReviewView=null;
+ viewportAnnotations.reset();
+ $('review-name').value='View '+(savedReviewViews.length+1);
+ syncReview();
+};
+$('review-download').onclick=downloadVisualReview;
+$('review-project').onclick=()=>saveInspectionProject('download');
+$('review-save-project').onclick=()=>saveInspectionProject('save');
 function portableSource(){
  const source=currentModel?.sourceFile;
  return source&&/\.st(e)?p$/i.test(source.name)&&source.size<=MAX_STEP_PROJECT_SOURCE?source:null;
@@ -485,9 +686,11 @@ async function saveInspectionProject(mode){
  const model=currentModel;
  const name=projectDestination?.handle.name??source.name.replace(/\.[^.]+$/,'.step3');
  savingProject=true;
- refreshExport();
+ refreshExport();syncReview();
  try{
-  const view=captureInspectionView(scene,{name:$('inspection-view-name').value,selected,filter:interaction.mode,native:currentModel.native,annotations:viewportAnnotations.snapshot()});
+  if(!viewportAnnotations.matches())viewportAnnotations.returnToView();
+  const view=captureReviewView($('inspection-view-name').value,viewportAnnotations.snapshot());
+  if(savedReviewViews.length)view.review={views:[...savedReviewViews],active:activeReviewView};
   const archive=()=>writeStepProject(source,view);
   if(mode==='download'){
    downloadBlob(await archive(),name);
@@ -504,7 +707,7 @@ async function saveInspectionProject(mode){
   if(currentModel===model)projectDestination=saved;
   notice(`Saved ${saved.handle.name}. Your drive client manages syncing.`);
  }catch(error){if(error.name!=='AbortError')notice(error.message||String(error),true,{sticky:true});}
- finally{savingProject=false;refreshExport();}
+ finally{savingProject=false;refreshExport();syncReview();}
 }
 $('export-step1').onclick=()=>saveInspectionProject('download');
 $('save-project-file').onclick=()=>saveInspectionProject('save');
@@ -522,7 +725,7 @@ function refreshExport(){
   ?`Saving to ${projectDestination.handle.name}. Save As selects a different file.`
   :'Choose a local, synced cloud, or mounted network folder in the system file picker.';
  $('inspection-view-name').disabled=!portable;
- $('step1-note').textContent=portable?'Includes the current view and original STEP file.':'Open an original STEP file up to 8 MiB to save a portable view.';
+ $('step1-note').textContent=portable?'Includes the current view, any saved review views, and original STEP file.':'Open an original STEP file to save a portable review.';
  const formats=(importer.capabilities.formats||[]).filter(f=>f.export&&(currentModel?.metadata?.geometryKind!=='mesh'||f.kind==='mesh'));$('export-format').replaceChildren(...formats.map(f=>new Option(f.label,f.id)));$('export-cad').disabled=!importer.currentJob||!formats.length;}
 $('export-blender').onclick=()=>{
  const button=$('export-blender');
@@ -583,6 +786,7 @@ $('export-png').onclick=()=>{const a=document.createElement('a');a.href=viewImag
 $('export-pdf').onclick=async()=>{const button=$('export-pdf');button.disabled=true;try{const response=await fetch('/api/documents/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:viewImage(),name:currentModel?.name||'step3 CAD view'})});if(!response.ok){const error=await response.json();throw Error(error.error||'PDF export failed.');}downloadBlob(await response.blob(),'step3-cad-view.pdf');}catch(error){notice(error.message,true);}finally{button.disabled=false;}};
 const drawingAnnotationToolbar=$('annotation-toolbar').cloneNode(true);
 drawingAnnotationToolbar.id='drawing-annotation-toolbar';
+drawingAnnotationToolbar.querySelector('#annotation-save-review').remove();
 drawingViewer=new DrawingViewer($('drawing-workspace'),{
  tools:$('drawing-tools'),annotationToolbar:drawingAnnotationToolbar,
  annotationButton:$('drawing-annotate'),notice:message=>notice(message,true)
@@ -598,7 +802,7 @@ function canEditMotion(){
  return importer.capabilities.browserExtension&&scene.parts.length>0&&currentModel?.metadata?.sourceFormat!=='stl';
 }
 function canEditSolid(){
- return importer.capabilities.native&&Boolean(mechPanel?.document||
+ return !importer.capabilities.browserExtension&&importer.capabilities.native&&Boolean(mechPanel?.document||
   (importer.currentJob&&currentModel?.native&&currentModel.metadata?.geometryKind!=='mesh'));
 }
 function syncEditAction(){
@@ -611,7 +815,8 @@ function syncEditAction(){
  $('inspect-mode').setAttribute('aria-pressed',String(!fileEditEnabled&&!mechMode&&!['mech','ecad'].includes(rightPanel)));
  button.title=fileEditEnabled?'Exit editing tools':drawingFile?'Enable drawing editing tools':'Enable editing tools';
  $('file-edit-tools').hidden=!showingTools;
- $('file-edit-model').hidden=$('file-edit-edge').hidden=!solid;
+ $('file-edit-model').hidden=!solid&&!scene.parts.length;
+ $('file-edit-edge').hidden=!solid;
  $('file-edit-motion').hidden=!(solid||canEditMotion());
  $('file-edit-appearance').hidden=$('file-edit-color').hidden=!scene.parts.length;
  $('quick-color').hidden=showingTools;
@@ -627,10 +832,13 @@ function setFileEditing(enabled){
  fileEditEnabled=enabled;
  if(drawingFile){
   if(drawingViewer.annotations.active!==enabled)$('drawing-annotate').click();
- }else if(!enabled){
+ }else if(enabled){
+  showCadEditRibbon(true);
+ }else{
   viewportAnnotations.setActive(false);
   if(mechMode)setMechMode(false);
-  if(['mech','materials','color'].includes(rightPanel))closeRight();
+  if(['mech','materials','color','assembly-studio'].includes(rightPanel))closeRight();
+  showCadEditRibbon(false);
  }
  syncEditAction();
 }
@@ -646,7 +854,7 @@ async function openSolidEditing(tab){
 }
 $('edit-open-file').onclick=()=>setFileEditing(!fileEditEnabled);
 $('edit-drawing-source').onclick=()=>openSolidEditing('drawing');
-$('file-edit-model').onclick=()=>openSolidEditing('sketch');
+$('file-edit-model').onclick=()=>canEditSolid()?openSolidEditing('sketch'):$('cad-sketch').click();
 $('file-edit-edge').onclick=()=>openSolidEditing('finish');
 $('file-edit-motion').onclick=()=>{
  viewportAnnotations.setActive(false);
@@ -712,14 +920,14 @@ function selectMechObject(id){
  if(handlePart&&!['motion','finish'].includes(mechPanel.activeTab)&&!(drawRequested&&mechPanel.opened&&mechPanel.activeTab==='sketch'))mechManipulator.attach(handlePart,handleMode);
  else mechManipulator.detach();
  for(const line of mechCurves?.children||[])line.material.color.setHex(curveColor(line));
- syncMechToolbar();scene.invalidate();tree();
+ syncMechToolbar();scene.invalidate();tree({revealSelection:true});
 }
 
-let transformCamera=null;
+let transformCamera=null, rememberedView=null, sketchCamera=null, assemblyHandleMode=null;
 function captureTransformCamera(){
  const {camera,controls,origin}=scene;
  return {origin:[...origin],position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),
-  top:camera.top,bottom:camera.bottom,left:camera.left,right:camera.right,zoom:camera.zoom,label:$('view-name').textContent};
+  top:camera.top,bottom:camera.bottom,zoom:camera.zoom,label:$('view-name').textContent};
 }
 function restoreTransformCamera(view){
  const {camera,controls}=scene;
@@ -728,8 +936,9 @@ function restoreTransformCamera(view){
  controls.target.copy(view.target).add(offset);
  camera.up.copy(view.up);
  scene.syncOrbitUp();
- const {top,bottom,left,right,zoom}=view;
- Object.assign(camera,{top,bottom,left,right,zoom});
+ const {top,bottom,zoom}=view;
+ const halfWidth=(top-bottom)*scene.canvas.clientWidth/Math.max(1,scene.canvas.clientHeight)/2;
+ Object.assign(camera,{top,bottom,left:-halfWidth,right:halfWidth,zoom});
  camera.updateProjectionMatrix();
  controls.update();
  scene.updateDepth();
@@ -739,6 +948,13 @@ function restoreTransformCamera(view){
 mechManipulator=new MechManipulator(scene,{
  entry:$('mech-transform-entry'),
  onCommit:async operation=>{
+  if(rightPanel==='assembly-studio'&&assemblyHandleMode&&selected){
+   const origin=new THREE.Vector3(...operation.origin.map((value,index)=>value-scene.origin[index]));
+   const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...operation.axis),THREE.MathUtils.degToRad(operation.angle));
+   const position=selected.mesh.position.clone().sub(origin).applyQuaternion(rotation).add(origin).add(new THREE.Vector3(...operation.translation));
+   commitAssemblyPlacement(selected,position,rotation.multiply(selected.mesh.quaternion));
+   return;
+  }
   if(mechPanel.busy)return;
   mechManipulator.detach();
   syncMechToolbar();
@@ -781,8 +997,13 @@ mechPanel=new MechPanel($('mech-panel'),$('mech-sketch-host'),{notice,loadSaved:
  if(result.geometryUnchanged&&activeMechDocumentId===result.document.id){
   mechanismPanel.refresh();if(mechPanel.opened&&mechPanel.activeTab==='motion')mechanismPanel.attach();return;
  }
- const sectionState=scene.sectionEnabled&&activeMechDocumentId===result.document.id?scene.sectionController().snapshot():null;activeMechDocumentId=result.document.id;mechManipulator.detach();await importer.cancel();if(result.job){importer.active=new AbortController();await importer.loadJob(result.job,result.document.name+'.brep',importer.serial);}else{scene.reset();importer.currentJob=null;try{sessionStorage.removeItem('step-inspect-job');}catch{}currentModel={name:result.document.name+'.mechstep.json',native:true,engine:'mech Step / FreeCAD'};$('filename').textContent=result.document.name;document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=true);$('report').disabled=true;$('status').textContent=result.document.objects.length+' modeling objects';$('welcome').hidden=true;document.body.classList.remove('landing');}
- syncEditAction();drawMechCurves(result.document);if(sectionState){scene.sectionController().restore(sectionState);syncSectionUI();}mechanismPanel?.refresh();showInspector('mech');if(mechPanel.selected)selectMechObject(mechPanel.selected);if(!result.job&&mechCurves.children.length)$('fit').disabled=false;if(transformCamera)restoreTransformCamera(transformCamera);else fitMechView();syncMechToolbar();
+ const sameDocument=activeMechDocumentId===result.document.id;
+ const cameraBefore=transformCamera||(sameDocument?captureTransformCamera():null);
+ const assemblyWasOpen=sameDocument&&!$('assembly').hidden;
+ const savedCamera=sameDocument?rememberedView:null;
+ const sameDocumentReview=sameDocument?{views:savedReviewViews,active:activeReviewView}:null;
+ const sectionState=scene.sectionEnabled&&sameDocument?scene.sectionController().snapshot():null;activeMechDocumentId=result.document.id;mechManipulator.detach();await importer.cancel();if(result.job){importer.active=new AbortController();await importer.loadJob(result.job,result.document.name+'.brep',importer.serial);}else{scene.reset();importer.currentJob=null;try{sessionStorage.removeItem('step-inspect-job');}catch{}currentModel={name:result.document.name+'.mechstep.json',native:true,engine:'mech Step / FreeCAD'};$('filename').textContent=result.document.name;document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=true);$('report').disabled=true;$('status').textContent=result.document.objects.length+' modeling objects';$('welcome').hidden=true;document.body.classList.remove('landing');}
+ syncEditAction();drawMechCurves(result.document);if(sectionState){scene.sectionController().restore(sectionState);syncSectionUI();}mechanismPanel?.refresh();showInspector('mech');if(mechPanel.selected)selectMechObject(mechPanel.selected);if(!result.job&&mechCurves.children.length)$('fit').disabled=false;if(cameraBefore)restoreTransformCamera(cameraBefore);else fitMechView();if(savedCamera){rememberedView=savedCamera;$('restore-view').disabled=false;}if(sameDocumentReview)resetReview(sameDocumentReview);if(assemblyWasOpen)$('assembly-toggle').click();syncMechToolbar();
 }});
 let motionPickMode;
 mechanismPanel=new MechanismPanel(mechPanel.root.querySelector('[data-page=motion]'),$('viewport'),scene,mechPanel,{
@@ -845,29 +1066,89 @@ for(const [tool,mode] of [['mech-move','translate'],['mech-rotate','rotate']])$(
  if(['motion','finish'].includes(mechPanel.activeTab)||!mechObjectPart(mechPanel.selected))return;
  drawRequested=false;handleMode=mode;selectMechObject(mechPanel.selected);
 };
-$('canvas').addEventListener('lostpointercapture',event=>{if(viewportSketch.pointer===event.pointerId){viewportSketch.cancelPointer();viewportSketch.redraw();}});
+$('canvas').addEventListener('lostpointercapture',event=>{const sketch=interaction.viewportSketch;if(sketch?.pointer===event.pointerId){sketch.cancelPointer();sketch.redraw();}});
 $('mech-mode').onclick=()=>setMechMode(true);$('inspect-mode').onclick=()=>{if(fileEditEnabled)setFileEditing(false);ecadWorkspace?.closeReview();closeRight();setMechMode(false);};
 ecadWorkspace=new EcadWorkspace({scene,importer,notice,busy:setBusy,selected:()=>selected,select:part=>selectFeature({part,kind:'component',id:part.id}),prepare:()=>{leaveDrawing();if(mechMode)setMechMode(false);},closePanels:()=>{closeLeft();closeRight();closeExplode();},openPanel:()=>showInspector('ecad')});
+function closeAssemblyTools(){
+ assemblyStudio?.close();
+ if(assemblyHandleMode){
+  assemblyHandleMode=null;
+  mechManipulator.detach();
+ }
+}
+function syncAssemblySelection(){
+ assemblyStudio.syncSelection();
+ const part=selected?.mesh.visible&&!scene.explosion?selected:null;
+ if(assemblyHandleMode&&part)mechManipulator.attach(part,assemblyHandleMode,{single:true});
+ else if(mechManipulator.part&&!mechMode)mechManipulator.detach();
+ for(const [key,mode] of [['move-handle','translate'],['rotate-handle','rotate']]){
+  assemblyStudio.$(key).setAttribute('aria-pressed',String(!!part&&assemblyHandleMode===mode));
+ }
+}
+function commitAssemblyPlacement(part,position,rotation){
+ if(!position.toArray().every(Number.isFinite)||!rotation.toArray().every(Number.isFinite)){notice('Enter finite placement values.',true);return false;}
+ if(scene.explosion){notice('Collapse the exploded view before editing placement.',true);return false;}
+ const mesh=part.mesh,before={position:mesh.position.clone(),rotation:mesh.quaternion.clone()};
+ const apply=({position,rotation})=>{
+  mesh.position.copy(position);mesh.quaternion.copy(rotation);mesh.updateMatrixWorld(true);
+  scene.disassembly=null;
+  scene.redrawSelectedFeature();
+  scene.box.setFromObject(scene.root);
+  scene.box.getCenter(scene.center);scene.box.getSize(scene.size);
+  scene.radius=Math.max(scene.size.length()/2,.001);
+  scene.updateDepth();scene.invalidate();interaction.version++;
+  if(rightPanel==='assembly-studio')syncAssemblySelection();
+ };
+ const after={position,rotation};
+ apply(after);
+ workspaceHistory.record({undo:()=>apply(before),redo:()=>apply(after)});
+ return true;
+}
 assemblyStudio=new AssemblyStudioPanel($('assembly-studio-panel'),{
  scene,importer,notice,
  getSelected:()=>selected,
- selectPart:part=>selectFeature({part,kind:'component',id:part.id}),
+ selectPart:part=>inspectFeature(part&&{part,kind:'component',id:part.id}),
  download:downloadBlob,
+ onSketchMode:(active,restore)=>{
+  if(active){
+   sketchCamera=captureTransformCamera();
+   assemblyHandleMode=null;
+   mechManipulator.detach();
+   interaction.clearHover();
+   interaction.viewportSketch=assemblyStudio.sketch;
+   $('view-name').textContent=({XY:'TOP',XZ:'FRONT',YZ:'RIGHT'})[assemblyStudio.$('plane').value];
+  }else{
+   interaction.viewportSketch=viewportSketch;
+   if(restore&&sketchCamera)restoreTransformCamera(sketchCamera);
+   sketchCamera=null;
+  }
+  interaction.setCursor();
+ },
+ onHandleMode:mode=>{
+  if(!selected?.mesh.visible||scene.explosion){notice('Select a visible part in the assembled view.',true);return;}
+  assemblyHandleMode=assemblyHandleMode===mode?null:mode;
+  syncAssemblySelection();
+ },
+ onPlacement:commitAssemblyPlacement,
  onSceneChanged:label=>{
-  if(!currentModel){loaded({name:label||'Assembly project',native:false,engine:'step3 CAD Assembly Studio'});showInspector('assembly-studio');}
-  else{showSummary();tree();syncRails();}
-  fitInspectionView('iso');
+  if(!currentModel){
+   loaded({name:label||'Assembly project',native:false,engine:'step3 CAD Assembly Studio'});
+   showInspector('assembly-studio');
+   fitInspectionView();
+  }else{showSummary();tree();syncRails();syncAssemblySelection();}
  }
 });
-$('assembly-studio-mode').onclick=()=>{if(removalBusy)resetRemoval();ecadWorkspace.closeReview();setMechMode(false);leaveDrawing();showCadEditRibbon(true);showInspector('assembly-studio');};
+$('assembly-studio-mode').onclick=()=>{if(removalBusy)resetRemoval();ecadWorkspace.closeReview();setMechMode(false);leaveDrawing();document.body.classList.remove('landing');$('welcome').hidden=true;showCadEditRibbon(true);if(scene.explosion)applyExplosion(0);showInspector('assembly-studio');};
 function addRibbonPart(part,label){
+ if(scene.explosion)applyExplosion(0);
+ const hadParts=scene.parts.length>0;
  appendPartsToScene(scene,[part],{replace:false});
  if(!currentModel){loaded({name:label||part.name,native:false,engine:'step3 CAD Parametric'});}
  else{showSummary();tree();syncRails();}
  const added=scene.parts[scene.parts.length-1];
  if(added)selectFeature({part:added,kind:'component',id:added.id});
  showCadEditRibbon(true);
- fitInspectionView('iso');
+ if(!hadParts)fitInspectionView();
  notice(`Added ${part.name}.`);
 }
 $('cad-add-box').onclick=()=>addRibbonPart(createParametricPart('box',{width:40,depth:30,height:20,x:scene.parts.length*12}),'Parametric Part');
@@ -875,9 +1156,16 @@ $('cad-add-cylinder').onclick=()=>addRibbonPart(createParametricPart('cylinder',
 $('cad-add-sphere').onclick=()=>addRibbonPart(createParametricPart('sphere',{radius:16,x:scene.parts.length*12}),'Parametric Part');
 $('cad-add-tube').onclick=()=>addRibbonPart(createParametricPart('tube',{outerRadius:18,innerRadius:12,height:24,x:scene.parts.length*12}),'Parametric Part');
 $('cad-add-gear').onclick=()=>addRibbonPart(createParametricPart('gear',{teeth:20,moduleMm:2,faceWidth:8,boreRadius:4,x:scene.parts.length*12}),'Parametric Gear');
-$('cad-sketch').onclick=()=>{showCadEditRibbon(true);showInspector('assembly-studio');assemblyStudio?.showTab('sketch');notice('Choose a datum plane & profile in Sketch, then click Extrude or Revolve.');};
-$('cad-extrude').onclick=()=>{showCadEditRibbon(true);showInspector('assembly-studio');assemblyStudio?.showTab('sketch');notice('Set extrude depth & click Extrude in the Sketch panel.');};
-$('cad-revolve').onclick=()=>{showCadEditRibbon(true);showInspector('assembly-studio');assemblyStudio?.showTab('sketch');notice('Set revolve angle & click Revolve in the Sketch panel.');};
+for(const [id,field] of [['cad-sketch','draw'],['cad-extrude','ext-depth'],['cad-revolve','rev-angle']])$(id).onclick=()=>{
+ showCadEditRibbon(true);
+ setMechMode(false);
+ setMeasure(false);
+ document.body.classList.remove('landing');$('welcome').hidden=true;
+ if(scene.explosion)applyExplosion(0);
+ showInspector('assembly-studio');
+ assemblyStudio.showTab('design');
+ assemblyStudio.$(field).focus();
+};
 $('cad-curve').onclick=()=>addRibbonPart(createParametricCurveSolid({type:'helix',radius:16,pitch:10,turns:2.5,tubeRadius:2.2,offset:[scene.parts.length*10,0,0]}),'Parametric Curve');
 function applyRibbonEdgeFinish(kind){
  if(importer.capabilities.native&&finishPanel&&selected){finishPanel.open(kind);return;}
@@ -988,6 +1276,7 @@ function workspaceSearchEntries(){
   if(systemSavePicker)add('Save project as',path,'new-project',()=>saveInspectionProject('save-as'),'cloud drive synced folder mounted share');
  }
  action('sheet-metal-tool',title,null,'flange bend sheet metal fabrication unfold flat pattern DXF');
+ if(modelReady)action('review-toggle',title,()=>{openModelForSearch();showInspector('review');},'saved reviews browse markup comments annotations report');
  if(modelReady)action('print-tool',title,null,'print mesh STL 3MF manufacturing overhang');
  action('workspace-undo',title,null,'revert last edit');
  action('workspace-redo',title,null,'restore undone edit');

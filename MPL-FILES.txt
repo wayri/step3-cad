@@ -75,6 +75,7 @@ quick-review.mjs
 render-panel.mjs
 render_scene.py
 render_service.py
+review-report.mjs
 scene.mjs
 section-plane.mjs
 selection.mjs

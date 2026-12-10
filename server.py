@@ -23,7 +23,7 @@ for name in (
     'navigation-cube.mjs', 'advanced-measurements.mjs', 'step-preview-topology.mjs',
     'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs', 'motion-gif.mjs', 'print-3mf.mjs', 'blender-glb.mjs',
     'mech-panel.mjs', 'mech-sketch.mjs', 'mech-manipulator.mjs', 'mechanism.mjs', 'mechanism-panel.mjs',
-    'step1-archive.mjs', 'inspection-view.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
+    'step1-archive.mjs', 'inspection-view.mjs', 'review-report.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
     'section-plane.mjs', 'precision-cursor.mjs', 'ui-icons.mjs', 'explode-planner.mjs', 'disassembly-view.mjs', 'ecad-panel.mjs', 'ecad-workspace.mjs',
     'kicad-pcb-browser.mjs', 'assembly-studio.mjs', 'sim-engine.mjs', 'chrome-motion.mjs',
     'cad-design-engine.mjs', 'color-animation.mjs', 'browser-measurements.mjs', 'dfm-analysis.mjs', 'quick-review.mjs', 'watch-generator.mjs',

@@ -61,7 +61,7 @@ export class InspectionScene{
  invalidate(){if(this.sectionEnabled)this._sectionPlane?.sync();for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(o=>{if(o.userData.precisionMarker){o.quaternion.copy(this.camera.quaternion);o.scale.setScalar(this.worldPerPixel());}});if(this.frame!==null)return;this.frame=requestAnimationFrame(()=>{this.frame=null;this.render();});}
  resize(){const rect=this.canvas.parentElement.getBoundingClientRect();if(!rect.width||!rect.height)return;const aspect=rect.width/rect.height,vertical=this.camera.top-this.camera.bottom;this.camera.left=-vertical*aspect/2;this.camera.right=vertical*aspect/2;this.camera.updateProjectionMatrix();this.renderer.setSize(rect.width,rect.height,false);for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(object=>object.material?.uniforms?.resolution?.value.set(rect.width,rect.height));this.invalidate();}
  clear(group){for(const child of [...group.children]){child.traverse(o=>{o.geometry?.dispose();for(const m of [].concat(o.material||[]))m.dispose();});group.remove(child);}}
- reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.meshParts=new WeakMap();this.origin=origin;this.selected=null;this.hoverKey=null;this.hoveredComponent=null;this.explosion=0;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
+ reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.meshParts=new WeakMap();this.origin=origin;this.selected=null;this.hoverKey=null;this.hoveredComponent=null;this.explosion=0;this.assembledPositions=null;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
  beginImport(origin=[0,0,0]){return {root:new THREE.Group(),parts:[],meshParts:new WeakMap(),origin};}
  commitImport(stage){this.reset(stage.origin);this.scene.remove(this.root);this.root=stage.root;this.scene.add(this.root);this.parts=stage.parts;this.meshParts=stage.meshParts;this.finish();}
  discardImport(stage){this.clear(stage.root);}
@@ -216,7 +216,23 @@ export class InspectionScene{
   if(this.selectedFeature?.part.mesh.visible)this.drawFeature(this.selectedFeature,this.featureSelection,0x56b4ff);
  }
  setEdges(value){this.edgeVisible=value;this.parts.forEach(p=>p.lines.visible=value);this.invalidate();}
- explode(fraction){this.explosion=Math.max(0,Math.min(1,Number(fraction)||0));if(this.disassembly){const offsets=removalOffsets(this.parts,this.disassembly,this.explosion);for(const p of this.parts)p.mesh.position.set(...offsets.get(p.id));}else{for(const p of this.parts)p.mesh.position.set(0,0,0);}this.clear(this.overlay);this.clear(this.measurements);this.redrawSelectedFeature();this.updateDepth();this.invalidate();}
+ explode(fraction){
+  const next=Math.max(0,Math.min(1,Number(fraction)||0));
+  const offsets=next&&this.disassembly?removalOffsets(this.parts,this.disassembly,next):null;
+  if(offsets&&!this.assembledPositions)this.assembledPositions=new Map(this.parts.map(part=>[part,part.mesh.position.clone()]));
+  if(this.assembledPositions){
+   for(const [part,position] of this.assembledPositions){
+    part.mesh.position.copy(position);
+    if(offsets){
+     const [x,y,z]=offsets.get(part.id)||[0,0,0];
+     part.mesh.position.x+=x;part.mesh.position.y+=y;part.mesh.position.z+=z;
+    }
+   }
+   if(!offsets)this.assembledPositions=null;
+  }
+  this.explosion=next;
+  this.clear(this.overlay);this.clear(this.measurements);this.redrawSelectedFeature();this.updateDepth();this.invalidate();
+ }
  sectionController(){return this._sectionPlane??=new SectionPlane(this,THREE);}
  setSection(enabled,axis=this.sectionAxis,fraction=this.sectionFraction,flip=this.sectionFlip){this.hoverKey=null;this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;const position=this.sectionController().set(enabled,axis,fraction,flip);this.redrawSelectedFeature();this.invalidate();return position;}
  sectionDragDelta(dx,dy){if(!this.sectionHandle)return 0;const drag=this.sectionController().beginDrag(...this.project(this.sectionHandle.position.toArray()));return drag?(drag.direction[0]**2+drag.direction[1]**2>=16?(dx*drag.direction[0]+dy*drag.direction[1])/(drag.direction[0]**2+drag.direction[1]**2):-dy/180):0;}

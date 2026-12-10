@@ -64,3 +64,18 @@ test('exportSceneToBinaryStl produces a valid parseable binary STL of the combin
   const parsed = parseStl(bytes);
   assert.ok(parsed.index.length > 100);
 });
+
+test('viewport outlines produce closed extrusions and capped revolutions', async () => {
+  const {buildSketchProfile, extrudeSketch, revolveSketch} = await import('./cad-design-engine.mjs');
+  const sketch = buildSketchProfile('custom', {points:[[22,5],[42,5],[42,17],[22,17]], plane:'XZ', planeOffset:5});
+  const extrude = extrudeSketch(sketch, {depth:6});
+  assert.deepEqual(extrude.stats.size,[20,6,12]);
+  assert.equal(extrude.stats.volume,1440);
+  for (const angleDeg of [90,360]) {
+    const revolve = revolveSketch(sketch, {angleDeg,radialOffset:8});
+    const expected = (angleDeg/360)*Math.PI*(28**2-8**2)*12;
+    assert.equal(revolve.stats.closed,true);
+    assert.ok(Math.abs(revolve.stats.volume/expected-1)<0.006);
+  }
+  assert.throws(() => buildSketchProfile('custom', {points:[[0,0],[6,5],[0,6],[4,0]]}), /crosses/);
+});
