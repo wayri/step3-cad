@@ -61,3 +61,20 @@ Set `WEBVIEW_QA_CHROME` if Chrome lives outside its default Windows install
 path. The test uses two loopback origins and a fresh browser profile. It
 checks the live API, origin restrictions, STEP import and section controls,
 DXF viewing, and malformed-file recovery.
+
+## Live model evidence
+
+The mounted iframe can stream deduplicated view state at up to 10 updates per
+second via watch(listener). Each update includes the active camera, section,
+selection and visible-part count for a 3D model. Stop with the returned async
+function or destroy the iframe. Hidden documents pause updates.
+
+Call snapshot(maxSide) for a PNG Blob with viewport markup and matching camera
+state. The image is rendered in the live iframe and returned only on demand.
+Call extractFace({part, face}) for a planar face's DXF Blob and editable profile.
+References belong to the currently loaded decoder and model.
+
+The authenticated HTTP API and the single MCP tool share catalog discovery.
+project.review reads saved camera and section evidence, annotation labels and
+an optional vector-markup payload. job.faces pages through native face IDs and
+surface summaries. The live WebView iframe is the visual execution surface.

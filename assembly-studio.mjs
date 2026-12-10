@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import {meshStats} from './geometry.mjs';
 import {icon} from './ui-icons.mjs';
 import {profileDrawing, ViewportSketch} from './mech-sketch.mjs';
+import {faceProject,faceProfileDxf} from './face-profile.mjs';
 import {parseKicadPcb, buildPcbSceneParts, fetchGithubKicadPcb} from './kicad-pcb-browser.mjs';
-import {buildSketchProfile, extrudeSketch, revolveSketch, DatumPlaneOverlay, exportSceneToStep} from './cad-design-engine.mjs';
+import {buildExtractedSketch, buildSketchProfile, extrudeSketch, revolveSketch, DatumPlaneOverlay, exportSceneToStep} from './cad-design-engine.mjs';
 
 function geometryToBuffers(geometry) {
   const posAttr = geometry.attributes.position;
@@ -603,7 +604,7 @@ export class AssemblyStudioPanel {
         </div>
         <label>Plane offset (mm)<input data-asm="plane-offset" type="number" step="any" value="0"></label>
 
-        <div class="section-heading">Sketch Primitive on Plane</div>
+        <div class="section-heading">Sketch profile</div>
         <label>2D Profile
           <select data-asm="sketch-kind">
             <option value="rectangle">Rectangle</option>
@@ -634,6 +635,16 @@ export class AssemblyStudioPanel {
         </details>
         <button type="button" class="quiet-button" data-asm="preview-sketch">Preview sketch on plane</button>
 
+        <details class="tool-notes" data-asm="extracted-editor" hidden>
+          <summary>Extracted contours</summary>
+          <p class="hint">Enter X, Y in millimetres, one point per line. Separate the outer contour and each hole with a blank line.</p>
+          <label>Profile coordinates<textarea data-asm="extracted-points" rows="8" spellcheck="false"></textarea></label>
+          <div class="mech-actions">
+            <button type="button" class="quiet-button" data-asm="extracted-apply">Preview changes</button>
+            <button type="button" class="quiet-button" data-asm="extracted-dxf">Download profile DXF</button>
+            <button type="button" class="quiet-button" data-asm="extracted-save">Save profile project</button>
+          </div>
+        </details>
         <div class="section-heading">3D Solid Operations</div>
         <div class="mech-grid">
           <label>Extrude depth (mm)<input data-asm="ext-depth" type="number" step="any" value="20"></label>
@@ -781,6 +792,14 @@ export class AssemblyStudioPanel {
     for (const [key, glyph] of [['draw','sketch'],['normal','plane-normal'],['finish-profile','face'],['move-handle','move'],['rotate-handle','gizmo-rotate']]) {
       this.$(key).prepend(icon(glyph));
     }
+    this.$('extracted-apply').onclick = () => this.previewSketch();
+    for (const [key,handler] of [
+      ['extracted-save',project=>this.download(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),project.name+'.step3-profile.json')],
+      ['extracted-dxf',project=>this.download(new Blob([faceProfileDxf(project)],{type:'application/dxf'}),project.name+'.dxf')],
+    ]) this.$(key).onclick = () => {
+      try { handler(faceProject(this.extractedProject.name,this.readExtractedLoops(),this.$('plane').value,Number(this.$('plane-offset').value))); }
+      catch (error) { this.notice(error.message,true); }
+    };
     this.$('draw').onclick = () => this.setDrawing(!this.drawing);
     this.$('normal').onclick = () => this.scene.orient(({XY:[0,0,1],XZ:[0,-1,0],YZ:[1,0,0]})[this.$('plane').value]);
     this.$('finish-profile').onclick = () => {
@@ -915,8 +934,41 @@ export class AssemblyStudioPanel {
     if (tab === 'transform') this.syncSelection();
   }
 
+  openExtractedProfile(project) {
+    this.extractedProject=project;
+    this.drawnProfile=null;
+    this.$('plane').value=project.plane;
+    this.$('plane-offset').value=String(project.offset);
+    this.$('draw').hidden=true;
+    this.$('snap').closest('label').hidden=true;
+    this.$('sketch-kind').closest('label').hidden=true;
+    this.$('dimensions').hidden=true;
+    const editor=this.$('extracted-editor');
+    editor.hidden=false;
+    editor.open=true;
+    this.$('extracted-points').value=project.loops.map(ring=>ring.map(point=>point.map(v=>Number(v.toFixed(8))).join(', ')).join('\n')).join('\n\n');
+    this.showTab('design');
+    this.previewSketch();
+    this.$('profile-status').textContent='Face profile ready. Edit its contours or extrude to make a solid.';
+  }
+
+  clearExtractedProfile() {
+    this.extractedProject=null;
+    this.$('extracted-editor').hidden=true;
+    this.$('draw').hidden=false;
+    this.$('snap').closest('label').hidden=false;
+    this.$('sketch-kind').closest('label').hidden=false;
+    this.$('dimensions').hidden=false;
+  }
+
+  readExtractedLoops() {
+    return this.$('extracted-points').value.trim().split(/\r?\n[ \t]*\r?\n+/).map(ring=>
+      ring.split(/\r?\n/).map(line=>line.trim().split(/[,\s]+/).map(Number)));
+  }
+
   currentSketch() {
     const kind = this.$('sketch-kind').value;
+    if (this.extractedProject)return buildExtractedSketch(this.readExtractedLoops(),this.$('plane').value,Number(this.$('plane-offset').value)||0);
     if (this.drawnProfile) {
       const {points, radius} = profileDrawing(this.drawnProfile);
       const outline = radius ? Array.from({length:64}, (_, i) => {

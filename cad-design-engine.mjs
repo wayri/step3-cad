@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {meshStats} from './geometry.mjs';
+import {validateFaceLoops} from './face-profile.mjs';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -146,6 +147,18 @@ function buffersFromGeometry(geometry) {
   return { positions, index };
 }
 
+export function buildExtractedSketch(loops, plane='XY', planeOffset=0){
+  const [points,...holes]=validateFaceLoops(loops);
+  const shape=new THREE.Shape(points.map(p=>new THREE.Vector2(...p)));
+  shape.closePath();
+  shape.holes=holes.map(ring=>{
+    const path=new THREE.Path(ring.map(p=>new THREE.Vector2(...p)));
+    path.closePath();
+    return path;
+  });
+  return {kind:'extracted face',points,holes,plane,planeOffset,shape};
+}
+
 /**
  * Extrude a 2D sketch profile along its datum plane normal.
  */
@@ -194,6 +207,7 @@ export function revolveSketch(sketch, {
   color = [0.76, 0.62, 0.42],
   name = '',
 } = {}) {
+  if(sketch.holes?.length)throw Error('Revolve currently needs a profile without holes. Extrude retains the holes.');
   const deg = Number(angleDeg), clearance = Number(radialOffset);
   if (!(deg >= 5 && deg <= 360)) throw Error('Enter a revolve angle between 5° and 360°.');
   if (!Number.isFinite(clearance) || clearance <= 0) throw Error('Axis clearance must be greater than zero.');
@@ -330,13 +344,17 @@ export class DatumPlaneOverlay {
     const basis = planeBasis(sketch.plane, sketch.planeOffset);
     const origin = this.scene.origin || [0, 0, 0];
     const pts = [];
-    for (const [u, v] of [...sketch.points, sketch.points[0]]) {
-      const w = new THREE.Vector3(u, v, 0).applyMatrix4(basis.matrix);
-      pts.push(w.x - origin[0], w.y - origin[1], w.z - origin[2]);
+    for (const contour of [sketch.points,...(sketch.holes||[])]) {
+      for (let i=0;i<contour.length;i++) {
+        for (const [u,v] of [contour[i],contour[(i+1)%contour.length]]) {
+          const w = new THREE.Vector3(u, v, 0).applyMatrix4(basis.matrix);
+          pts.push(w.x - origin[0], w.y - origin[1], w.z - origin[2]);
+        }
+      }
     }
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    this.sketchLine = new THREE.Line(
+    this.sketchLine = new THREE.LineSegments(
       geom,
       new THREE.LineBasicMaterial({ color: 0xffbd49, depthTest: false })
     );

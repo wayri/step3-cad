@@ -116,6 +116,7 @@ export function mountViewer(container, { baseUrl, title = "step3c WebView", time
   frame.src = viewerUrl.href;
 
   const pending = new Map();
+  let stateListener;
   let nextId = 0;
   let failure;
   let resolveReady;
@@ -142,6 +143,7 @@ export function mountViewer(container, { baseUrl, title = "step3c WebView", time
       request.reject(error);
     }
     pending.clear();
+    stateListener = undefined;
   }
 
   function receive(event) {
@@ -152,6 +154,10 @@ export function mountViewer(container, { baseUrl, title = "step3c WebView", time
     if (message.event === "ready") {
       view.clearTimeout(readyTimer);
       resolveReady();
+      return;
+    }
+    if (message.event === "view.state" && isRecord(message.state)) {
+      stateListener?.(message.state);
       return;
     }
 
@@ -207,6 +213,25 @@ export function mountViewer(container, { baseUrl, title = "step3c WebView", time
       return call("file.open", { file });
     },
     describe: () => call("document.describe"),
+    state: () => call("view.state"),
+    snapshot: (maxSide = 1024) => call("view.snapshot", { maxSide }),
+    extractFace: ({ part, face }) => call("face.extract", { part, face }),
+    async watch(listener) {
+      if (typeof listener !== "function") throw new TypeError("watch requires a listener");
+      if (stateListener) throw new Error("A view watcher is already active");
+      stateListener = listener;
+      try {
+        await call("view.stream", { enabled: true });
+      } catch (error) {
+        stateListener = undefined;
+        throw error;
+      }
+      return async () => {
+        if (stateListener !== listener) return;
+        if (!failure) await call("view.stream", { enabled: false });
+        stateListener = undefined;
+      };
+    },
     fit: () => call("view.fit"),
     async section({ enabled, axis, fraction, flip } = {}) {
       if (typeof enabled !== "boolean") throw new TypeError("section requires an enabled boolean");
