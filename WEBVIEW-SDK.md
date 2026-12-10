@@ -71,10 +71,15 @@ function or destroy the iframe. Hidden documents pause updates.
 
 Call snapshot(maxSide) for a PNG Blob with viewport markup and matching camera
 state. The image is rendered in the live iframe and returned only on demand.
-Call extractFace({part, face}) for a planar face's DXF Blob and editable profile.
-References belong to the currently loaded decoder and model.
+Use `components({limit, offset})` and `faces({part, limit, offset})` to find
+IDs, then follow `nextOffset` to read more. Use `select({part, face})` to
+highlight a face, `select({part})` to highlight a component, or
+`select({part: null})` to clear the selection. Call `extractFace({part, face})`
+for a planar face's DXF Blob and editable profile. References belong to the
+currently loaded decoder and model.
 
 The authenticated HTTP API and the single MCP tool share catalog discovery.
-project.review reads saved camera and section evidence, annotation labels and
-an optional vector-markup payload. job.faces pages through native face IDs and
-surface summaries. The live WebView iframe is the visual execution surface.
+`project.reviews` lists saved view indexes. `project.review` reads camera and
+section evidence, annotation labels and optional vector markup. `job.parts`
+lists native job parts. `job.faces` pages through their native face IDs and
+surface summaries. The live WebView iframe provides the visual controls.

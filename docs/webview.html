@@ -21,7 +21,7 @@
       <p class="product">step3 CAD developer documentation</p>
       <h1 id="title">step3c WebView</h1>
       <p>Put an interactive CAD viewport inside your review app. Read shared engineering data from a Node script or an MCP client using the same local operation catalog.</p>
-      <p><strong>Development availability</strong> · <code>@wayri/step3c-webview</code> 0.1.0 is a local npm package. These examples use the matching local step3 CAD development build. npm registry and browser-store availability are separate from this documentation.</p>
+      <p>Use the <code>@wayri/step3c-webview</code> 0.3.0 package with the matching step3 CAD source build. Pack it from the repository to use it locally.</p>
     </section>
     <div class="doc-layout">
       <nav class="doc-nav" aria-label="On this page">
@@ -36,7 +36,8 @@
         <section class="doc-section" id="embed">
           <h2>Embed the viewer in a review app</h2>
           <p>Install the SDK from the development package tarball. Run the viewer service on loopback and allow the exact origin of your host page. The example uses port 5173 for the host and port 8769 for the viewer.</p>
-          <pre><code>npm install ./wayri-step3c-webview-0.1.0.tgz
+          <pre><code>npm pack ./webview-sdk
+npm install ./wayri-step3c-webview-0.3.0.tgz
 python -B server.py --webview-origin http://127.0.0.1:5173</code></pre>
           <p>Give the host page a file input named <code>cad-file</code> and a container named <code>cad-viewer</code>. Size the container and iframe in CSS. Resolve the package import through your build tool or an import map.</p>
           <pre><code>import { mountViewer } from "@wayri/step3c-webview";
@@ -61,6 +62,26 @@ document.querySelector("#cad-file").addEventListener("change", async (event) =&g
             <li><strong>Viewport.</strong> Fit models and drawings. For 3D models, control the X, Y or Z section plane, its relative position and the side to keep. Read the active document and mesh counts through <code>describe()</code>.</li>
             <li><strong>Lifecycle.</strong> Call <code>destroy()</code> when the embed is removed. Browser messages are scoped to the registered parent origin and its viewer frame. HTTPS hosts may need permission to access a local address.</li>
           </ul>
+          <h3>Find and inspect a face</h3>
+          <pre><code>const stop = await viewer.watch(state =&gt; console.log(state.selection));
+try {
+  const { items: parts } = await viewer.components({ limit: 1 });
+  const part = parts[0];
+  if (part?.visible) {
+    const { items: faces } = await viewer.faces({ part: part.id });
+    const face = faces.find(item =&gt; item.planar);
+    if (face) {
+      const reference = { part: part.id, face: face.id };
+      await viewer.select(reference);
+      const { image } = await viewer.snapshot(1024);
+      const { dxf, project } = await viewer.extractFace(reference);
+      console.log({ image, dxf, project });
+    }
+  }
+} finally {
+  await stop();
+}</code></pre>
+          <p>Follow <code>nextOffset</code> for subsequent pages. IDs belong to the current loaded model and decoder. Live state includes camera, section, visible count and selection, with up to ten changed-state updates per second. PNG snapshots are generated on demand. Face profiles use display mesh geometry.</p>
         </section>
         <section class="doc-section" id="http">
           <h2>Automate inspection from Node or HTTP</h2>
@@ -75,8 +96,9 @@ const client = createClient({
 });
 
 const catalog = await client.call("catalog.list", { limit: 10 });
-const schema = await client.call("catalog.describe", { name: "project.inspect" });
-const review = await client.call("project.inspect", { alias: "bracket" });
+const schema = await client.call("catalog.describe", { name: "project.reviews" });
+const { items } = await client.call("project.reviews", { alias: "bracket" });
+const review = await client.call("project.review", { alias: "bracket", index: items[0].index });
 console.log({ catalog, schema, review });</code></pre>
           <p>Other local languages can send <code>POST /api/webview/v1</code> with JSON <code>{"operation":"scope.list"}</code>, a JSON content type and an <code>Authorization: Bearer</code> header. A successful response wraps structured data in <code>{"result": …}</code>. The service is read-only, listens on loopback and does not expose CORS access. Keep the bearer in a trusted process.</p>
         </section>
@@ -86,8 +108,9 @@ console.log({ catalog, schema, review });</code></pre>
           <p>Launch the stdio server from the step3 CAD application directory and grant access to an explicit source. The client should read MCP <code>structuredContent</code>.</p>
           <pre><code>python -B step1_mcp.py --webview --project bracket=review.step3</code></pre>
           <p>The tool name is <code>step3c_webview</code>. Ask for the relevant schema, then call the operation with just its arguments.</p>
-          <pre><code>{"operation":"catalog.describe","args":{"name":"project.inspect"}}
-{"operation":"project.inspect","args":{"alias":"bracket"}}</code></pre>
+          <pre><code>{"operation":"catalog.describe","args":{"name":"project.reviews"}}
+{"operation":"project.reviews","args":{"alias":"bracket"}}
+{"operation":"project.review","args":{"alias":"bracket","index":0}}</code></pre>
           <p>The catalog is paginated, and an operation schema is fetched individually. Results are limited to 32 KiB of serialized data. To share a native source from a running viewer, set <code>--port PORT</code> and add <code>--document-id ID</code> or <code>--job-id ID</code>. HTTP and MCP each have their own source allowlist.</p>
         </section>
         <section class="doc-section" id="operations">
@@ -97,8 +120,10 @@ console.log({ catalog, schema, review });</code></pre>
             <tbody>
               <tr><th scope="row"><code>catalog.list</code><br><code>catalog.describe</code><br><code>scope.list</code></th><td>Available commands, a typed schema for one operation, and sources explicitly shared with the current API session.</td></tr>
               <tr><th scope="row"><code>project.inspect</code></th><td>Saved inspection metadata from a shared <code>.step3</code> or legacy <code>.step1</code> archive. The embedded STEP digest is verified.</td></tr>
+              <tr><th scope="row"><code>project.reviews</code><br><code>project.review</code></th><td>List named saved views and annotation counts. Retrieve a view’s camera, section, labels and optional markup by index.</td></tr>
               <tr><th scope="row"><code>document.inspect</code></th><td>Saved mech Step revision, recipe and object counts, and linked drawing state.</td></tr>
               <tr><th scope="row"><code>job.status</code></th><td>Native session job state, source format, geometry kind and available part, triangle and tessellation metadata.</td></tr>
+              <tr><th scope="row"><code>job.parts</code><br><code>job.faces</code></th><td>Page through job-local parts and face IDs, with part dimensions, surface types and available areas.</td></tr>
               <tr><th scope="row"><code>job.gap</code></th><td>An existing static BRep gap result in millimetres, with witness coordinates, contact tolerance and a flag indicating whether the sweep completed.</td></tr>
             </tbody>
           </table>
@@ -106,8 +131,8 @@ console.log({ catalog, schema, review });</code></pre>
         </section>
         <section class="doc-section" id="evidence">
           <h2>Verification and roadmap</h2>
-          <p>Chrome integration opened a seven-component STEP assembly, fit the model, moved and flipped a cross section, retained the model after a malformed STEP import, and opened and fit a DXF drawing. HTTP checks covered bearer authentication, sharing scope and request limits. Native job transport tests used seeded results.</p>
-          <p><strong>Planned API coverage</strong> includes CAD authoring and experiments in mech Step, motion and repeatable clearance studies, drawing and mesh exports, rendering, and reviewed KiCad collaboration. Full viewer-to-API parity is in development. Editing capabilities are experimental.</p>
+          <p>Chrome integration opened a seven-component STEP assembly, paged parts and faces, selected a face and received that selection in the live stream. It also verified PNG capture, DXF extraction, section controls, and recovery from a malformed STEP import. HTTP and MCP tests covered authentication, scope, pagination and request limits. Native job transport tests used seeded results.</p>
+          <p>The scoped HTTP and MCP interfaces currently read inspection evidence. Creating or editing CAD, authoring motion, running clearance studies, rendering, and reviewed KiCad writeback use the applicable viewer tools. Editing capabilities are experimental.</p>
         </section>
       </div>
     </div>

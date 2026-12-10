@@ -1574,9 +1574,43 @@ if(embedded){
    visibleComponents:scene.parts.reduce((count,part)=>count+Number(part.mesh.visible),0),
    selection:selected?{part:selected.id,name:selected.name,face:lastInspectionSnap?.kind==='face'?lastInspectionSnap.face.id:null}:null};
  };
+ const requireModel=()=>{
+  if(drawingFile||!scene.parts.length)throw Error('Open a 3D model first.');
+ };
+ const findPart=id=>{
+  requireModel();
+  const part=scene.parts.find(item=>item.id===id);
+  if(!part)throw Error('The component is unavailable in the active 3D model.');
+  return part;
+ };
+ const page=(items,offset=0,limit=10)=>({
+  items:items.slice(offset,offset+limit),total:items.length,
+  nextOffset:offset+limit<items.length?offset+limit:null
+ });
  const emitViewState=connectWebView({
   owner:new URLSearchParams(location.search).get('parentOrigin'),describe,
   state,
+  components({offset,limit}){
+   requireModel();
+   const result=page(scene.parts,offset,limit);
+   return {...result,items:result.items.map(part=>({id:part.id,name:part.name,
+    visible:part.mesh.visible,faces:part.faces?.length??0}))};
+  },
+  faces({part:id,offset,limit}){
+   const part=findPart(id),result=page(part.faces??[],offset,limit);
+   return {...result,items:result.items.map(face=>({id:face.id,type:face.type,
+    planar:canExtractFace({part,face,kind:'face'})}))};
+  },
+  select({part:id,face:faceId}){
+   requireModel();
+   if(id===null){inspectFeature(null);return state();}
+   const part=findPart(id);
+   if(!part.mesh.visible)throw Error('Show the component in the viewer before selecting it.');
+   const face=faceId===undefined?null:part.faces?.find(item=>item.id===faceId);
+   if(faceId!==undefined&&!face)throw Error('The face is unavailable in the active 3D model.');
+   inspectFeature(face?{part,face,id:face.id,kind:'face'}:{part,kind:'component'});
+   return state();
+  },
   async snapshot(maxSide){
    if(describe().kind!=='model')throw Error('Open a 3D model before requesting a snapshot.');
    scene.render();

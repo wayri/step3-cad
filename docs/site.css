@@ -13,7 +13,7 @@ a{color:inherit}a:focus-visible,button:focus-visible{outline:2px solid var(--acc
 .showcase{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;scroll-margin:20px}
 .choices{display:flex;flex-wrap:wrap;gap:6px;padding:8px}.choices button{font:inherit;font-size:.9rem;background:none;color:var(--muted);border:1px solid transparent;padding:7px 10px;border-radius:5px;cursor:pointer}
 .choices button[aria-pressed=true]{background:#25354a;border-color:#425d7e;color:#d6e5fb}.choices button:hover{color:var(--text)}
-.showcase img{display:block;width:100%;height:auto;aspect-ratio:8/5;border-block:1px solid var(--line)}figcaption{padding:12px 15px;color:var(--muted);font-size:.9rem}
+.showcase img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:contain;background:var(--bg);border-block:1px solid var(--line)}figcaption{padding:12px 15px;color:var(--muted);font-size:.9rem}
 .details{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;border-top:1px solid var(--line);padding:28px 0 40px}
 .details h2,.source h2{font-size:1.35rem;margin:0}.details p,.source p{margin:.5rem 0}
 .source{border-block:1px solid var(--line);padding:32px 0 35px}

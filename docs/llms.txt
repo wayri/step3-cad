@@ -1,6 +1,6 @@
 # step3 CAD
 
-> Local-first CAD inspection for STEP assemblies, engineering drawings, and portable .step3 inspection projects. step3c WebView adds a browser embed and a scoped local read-only API and MCP interface in the development build.
+> Local-first CAD inspection for STEP assemblies, engineering drawings, and portable .step3 inspection projects. step3c WebView offers a live browser embed and a scoped local read-only inspection catalog shared by authenticated HTTP and MCP.
 
 ## Assistant resources
 
@@ -8,3 +8,11 @@
 - [Repository and setup](https://github.com/wayri/step3-cad): Source, local setup, and available releases.
 - [WebView developer guide](https://wayri.github.io/step3-cad/webview.html): Browser SDK examples, authentication, MCP discovery, tested coverage, and limitations.
 - [Inspection project format](https://github.com/wayri/step3-cad/blob/main/STEP3-FORMAT.md): Portable .step3 and legacy .step1 archives.
+- [Capabilities by workspace](https://wayri.github.io/step3-cad/#capabilities): Browser previews, native FreeCAD inspection, experimental modeling, fabrication and ECAD.
+
+## Inspect a shared source
+
+- MCP tool: `step3c_webview`. Use `catalog.list` and `catalog.describe` to discover commands. Use `scope.list` to see which project aliases and native job IDs are shared.
+- Saved review: call `project.reviews` for view indexes, then `project.review` for the camera, section and optional markup.
+- Native assembly: call `job.parts` for part IDs and `job.faces` for surface metadata. Use `job.gap` for a previously computed native static gap result.
+- Live browser evidence: use SDK methods `components()`, `faces()`, `select()`, `watch()`, `snapshot()` and `extractFace()`. The live iframe uses display meshes. Its IDs are tied to the current model and decoder.

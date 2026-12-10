@@ -241,7 +241,7 @@ export class InspectionScene{
   this.invalidate();
  }
  drawFeature(snap,group,color){
-  const part=snap.part,position=this.scenePoint(snap.point,part),clip=this.sectionClips(part)?[this.clip]:[],resolution=[this.canvas.clientWidth,this.canvas.clientHeight];
+  const part=snap.part,position=snap.point?this.scenePoint(snap.point,part):null,clip=this.sectionClips(part)?[this.clip]:[],resolution=[this.canvas.clientWidth,this.canvas.clientHeight];
   const stroke=points=>{const world=points.map(p=>this.scenePoint(p,part).toArray());group.add(hoverStroke(world,0x17202b,7,resolution,clip,70),hoverStroke(world,color,3.5,resolution,clip,71));};
   if(snap.kind==='edge'&&snap.edge)stroke(snap.edge.points);
   if(snap.kind==='face'&&snap.face){
@@ -270,7 +270,7 @@ export class InspectionScene{
    part.mesh.updateWorldMatrix(true,false);mesh.matrixAutoUpdate=false;mesh.matrix.copy(part.mesh.matrixWorld);mesh.renderOrder=60;group.add(mesh);
    for(const edge of part.edges||[])if(snap.face.edgeIds?.includes(edge.id))stroke(edge.points);
   }
-  if(snap.kind!=='component'&&(!clip.length||this.clip.distanceToPoint(position)>=-1e-6)){const marker=precisionMarker(snap.kind,color,resolution);marker.position.copy(position);group.add(marker);return marker;}return null;
+  if(position&&snap.kind!=='component'&&(!clip.length||this.clip.distanceToPoint(position)>=-1e-6)){const marker=precisionMarker(snap.kind,color,resolution);marker.position.copy(position);group.add(marker);return marker;}return null;
  }
  worldPerPixel(){return (this.camera.top-this.camera.bottom)/this.camera.zoom/this.canvas.clientHeight;}
  showAngle(result){

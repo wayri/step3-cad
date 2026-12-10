@@ -14,6 +14,16 @@ const workflows = {
     alt: 'Engineering drawing of a mounting plate open in the step3 CAD drawing workspace',
     caption: 'Open engineering drawings in the same workspace and move between sheets.',
   },
+  review: {
+    file: 'review.png',
+    alt: 'Assembly with an arrow and text annotation beside the saved review views panel',
+    caption: 'Store inspection findings as named review views, each with its own camera and markup.',
+  },
+  profile: {
+    file: 'face-profile.png',
+    alt: 'Extruded rectangular solid created from an extracted planar face profile',
+    caption: 'Export a planar face to DXF or start an editable profile project from its boundary.',
+  },
 };
 const image = document.querySelector('#workflow-image');
 const caption = document.querySelector('#workflow-caption');
