@@ -67,11 +67,11 @@ export class MechManipulator {
   entry.addEventListener('input',()=>this.previewEntry());
   document.addEventListener('keydown',event=>this.keyDown(event),true);
  }
- attach(part,mode='translate'){
+ attach(part,mode='translate',{single=false}={}){
   this.detach();
-  if(!part?.objectId)return;
+  if(!part||(!single&&!part.objectId))return;
   this.part=part;
-  this.parts=this.scene.parts.filter(p=>p.objectId===part.objectId);
+  this.parts=single?[part]:this.scene.parts.filter(p=>p.objectId===part.objectId);
   if(!this.parts.length)this.parts=[part];
   const bounds=new THREE.Box3();
   for(const p of this.parts)bounds.union(new THREE.Box3().setFromObject(p.mesh));

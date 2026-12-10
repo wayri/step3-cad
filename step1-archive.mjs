@@ -1,6 +1,6 @@
 // Version 1 uses two uncompressed ZIP members so it needs no archive runtime.
 export const MAX_STEP_PROJECT_SOURCE=1024*1024*1024;
-const manifestLimit=512*1024, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
+const manifestLimit=4*1024*1024, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
 const names=['manifest.json','assembly.step'];
 const changeError=()=>Error('Invalid or unsupported inspection project archive.');
 const crcTable=Uint32Array.from({length:256},(_,value)=>{
@@ -55,7 +55,7 @@ export async function writeStepProject(file,view){
  const manifest=encoder.encode(JSON.stringify({
   format:'STEP3',version:1,units:'mm',source:{name:file.name,member:names[1],sha256:await hash(source)},view,
  }));
- if(manifest.length>manifestLimit)throw Error('The saved inspection view exceeds the inspection project metadata limit.');
+ if(manifest.length>manifestLimit)throw Error('Review metadata exceeds 4 MiB. Remove a saved view or simplify its markup.');
  const entries=[],central=[];
  let offset=0;
  [manifest,source].forEach((data,index)=>{

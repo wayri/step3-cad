@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readStepProject,writeStepProject} from './step1-archive.mjs';
-import {validateInspectionView} from './inspection-view.mjs';
+import {applyInspectionView,MAX_REVIEW_VIEWS,validateInspectionView} from './inspection-view.mjs';
 import {annotationPoint,annotationPixel,sameAnnotationView,validAnnotations} from './annotations.mjs';
+
+import {reviewReport} from './review-report.mjs';
 
 const view={
  name:'Bracket fit',decoder:'browser',camera:{position:[20,-45,35],target:[3,4,5],up:[0,0,1],height:90},
@@ -61,4 +63,45 @@ test('markup moves with viewport size and only shows at the matching camera',()=
  assert.equal(sameAnnotationView(view.camera,{...view.camera}),true);
  assert.equal(sameAnnotationView(view.camera,{...view.camera,position:[21,-45,35]}),false);
  assert.equal(sameAnnotationView(view.camera,{...view.camera,height:88}),false);
+});
+
+test('a review archive preserves separate named views and rejects invalid galleries',async()=>{
+ const notes=[{kind:'text',color:'#ffbd49',point:[0,0],text:'Verify bore'}];
+ const section={...view.section,enabled:false,axis:'x'};
+ const views=[{...view,name:'Bore',annotations:notes},{...view,name:'Mount',section,hidden:[view.selected]}];
+ const review={...view,review:{views,active:1}};
+ const archive=await writeStepProject(source,validateInspectionView(review));
+ assert.deepEqual(validateInspectionView((await readStepProject(archive)).view),review);
+ for(const invalid of [{views,active:2},{views:Array(MAX_REVIEW_VIEWS+1).fill(view),active:null},{views:[review],active:0}]){
+  assert.throws(()=>validateInspectionView({...view,review:invalid}),/review gallery/);
+ }
+});
+
+test('restoring another review clears an earlier view’s visibility and finish overrides',()=>{
+ const first={id:0,stats:{min:[0,0,0],max:[40,20,12]},mesh:{visible:true}};
+ const vec=()=>({set(){return this},normalize(){return this}});
+ const scene={parts:[first],origin:[0,0,0],canvas:{clientWidth:800,clientHeight:600},
+  camera:{position:vec(),up:vec(),updateProjectionMatrix(){}},controls:{target:vec(),update(){}},
+  setAppearances(changes){for(const [part,finish] of changes)part.appearance=finish},
+  setEdges(){},syncOrbitUp(){},updateDepth(){},sectionController:()=>({restore(){}}),invalidate(){}};
+ applyInspectionView(scene,{...view,hidden:[view.selected],
+  appearance:[{...view.selected,finish:{roughness:.34,metalness:.88,tint:'#b0c8d4'}}]},false);
+ assert.equal(first.mesh.visible,false);
+ assert.equal(first.appearance.tint,'#b0c8d4');
+ applyInspectionView(scene,view,false);
+ assert.equal(first.mesh.visible,true);
+ assert.equal(first.appearance,null);
+});
+
+test('the standalone review embeds each image and escapes user-supplied names and labels',async()=>{
+ const image='data:image/jpeg;base64,YQ==';
+ const report=await reviewReport('<part>',[
+  {name:'Cut <view>',image,annotations:[{kind:'text',text:'<script>label</script>'}]},
+  {name:'Front',image},
+ ]).text();
+ assert.match(report,/&lt;part&gt;/);
+ assert.match(report,/&lt;script&gt;label&lt;\/script&gt;/);
+ assert.doesNotMatch(report,/<script/);
+ assert.equal((report.match(/src="data:image\/jpeg/g)||[]).length,2);
+ assert.throws(()=>reviewReport('part',[{name:'Bad',image:'https://example.org/image'}]),/render/);
 });

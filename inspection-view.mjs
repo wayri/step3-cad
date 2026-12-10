@@ -7,8 +7,9 @@ const number=value=>Number.isFinite(value)&&Math.abs(value)<=1e15;
 const vector=(value,size=3)=>Array.isArray(value)&&value.length===size&&value.every(number);
 const flag=value=>typeof value==='boolean';
 const partRef=ref=>ref&&Number.isInteger(ref.id)&&ref.id>=0&&vector(ref.bounds,6);
+export const MAX_REVIEW_VIEWS=24;
 
-export function validateInspectionView(view){
+export function validateInspectionView(view,{allowReview=true}={}){
  const {camera,section}=view||{};
  if(!camera||!section||typeof view.name!=='string'||!view.name.trim()||view.name.length>80||
     !vector(camera.position)||!vector(camera.target)||!vector(camera.up)||
@@ -29,6 +30,14 @@ export function validateInspectionView(view){
  const perpendicular=forward.map((value,i)=>forward[(i+1)%3]*camera.up[(i+2)%3]-
   forward[(i+2)%3]*camera.up[(i+1)%3]);
  if(Math.hypot(...forward)<1e-9||Math.hypot(...perpendicular)<1e-9)throw Error('Invalid STEP1 camera orientation.');
+ if(view.review!==undefined){
+  const {views,active}=view.review||{};
+  if(!allowReview||!Array.isArray(views)||!views.length||views.length>MAX_REVIEW_VIEWS||
+     (active!==null&&(!Number.isInteger(active)||active<0||active>=views.length))){
+   throw Error('Invalid saved review gallery.');
+  }
+  for(const entry of views)validateInspectionView(entry,{allowReview:false});
+ }
  return view;
 }
 
@@ -70,15 +79,16 @@ export function applyInspectionView(scene,view,native){
   unresolved++;
   return null;
  }
- for(const ref of view.hidden){
-  const part=find(ref);
-  if(part)part.mesh.visible=false;
- }
+ const hidden=new Set(view.hidden.map(find).filter(Boolean));
+ for(const part of scene.parts)part.mesh.visible=!hidden.has(part);
  const selected=find(view.selected),target=find(view.section.target);
- if(view.appearance?.length){
-  const changes=view.appearance.flatMap(ref=>{const part=find(ref);return part?[[part,ref.finish]]:[];});
-  if(changes.length)scene.setAppearances(changes);
- }
+ const finishes=new Map((view.appearance||[]).flatMap(ref=>{
+  const part=find(ref);
+  return part?[[part,ref.finish]]:[];
+ }));
+ const changes=scene.parts.filter(part=>part.appearance||finishes.has(part))
+  .map(part=>[part,finishes.get(part)||null]);
+ if(changes.length)scene.setAppearances(changes);
  scene.setEdges(view.edges);
  const {camera,controls}=scene;
  const relative=point=>point.map((value,i)=>value-scene.origin[i]);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {meshStats} from './geometry.mjs';
 import {icon} from './ui-icons.mjs';
+import {profileDrawing, ViewportSketch} from './mech-sketch.mjs';
 import {parseKicadPcb, buildPcbSceneParts, fetchGithubKicadPcb} from './kicad-pcb-browser.mjs';
 import {buildSketchProfile, extrudeSketch, revolveSketch, DatumPlaneOverlay, exportSceneToStep} from './cad-design-engine.mjs';
 
@@ -578,8 +579,8 @@ export function exportSceneToBinaryStl(scene) {
  * Interactive Assembly & ECAD/MCAD Studio Panel (works offline in browser extension and locally).
  */
 export class AssemblyStudioPanel {
-  constructor(host, { scene, importer, notice, onSceneChanged, getSelected, selectPart, download }) {
-    Object.assign(this, { host, scene, importer, notice, onSceneChanged, getSelected, selectPart, download });
+  constructor(host, { scene, importer, notice, onSceneChanged, getSelected, selectPart, download, onSketchMode, onHandleMode, onPlacement }) {
+    Object.assign(this, { host, scene, importer, notice, onSceneChanged, getSelected, selectPart, download, onSketchMode, onHandleMode, onPlacement });
     this.root = document.createElement('section');
     this.root.className = 'mech-panel assembly-studio-panel';
     this.root.innerHTML = `
@@ -607,12 +608,21 @@ export class AssemblyStudioPanel {
           <select data-asm="sketch-kind">
             <option value="rectangle">Rectangle</option>
             <option value="circle">Circle</option>
-            <option value="polygon">Regular Polygon</option>
+            <option value="polygon">Regular polygon</option>
+            <option value="free-polygon">Polygon by points</option>
             <option value="rounded-rect">Rounded Rectangle</option>
             <option value="slot">Slot</option>
             <option value="ellipse">Ellipse</option>
           </select>
         </label>
+        <div class="mech-actions">
+          <button type="button" class="quiet-button" data-asm="draw" aria-pressed="false">Draw in viewport</button>
+          <button type="button" class="quiet-button" data-asm="normal">Face sketch plane</button>
+          <button type="button" class="quiet-button" data-asm="finish-profile" hidden>Close polygon</button>
+          <label><input type="checkbox" data-asm="snap" checked> Snap to 1 mm</label>
+        </div>
+        <p class="hint" data-asm="profile-status" role="status">Draw a closed profile or use the dimensions above. Browser modeling is experimental and creates mesh geometry.</p>
+        <details class="tool-notes" data-asm="dimensions"><summary>Dimensioned profile</summary>
         <div class="mech-grid">
           <label>Width / Radius (mm)<input data-asm="sk-a" type="number" step="any" value="40"></label>
           <label>Height / Sides<input data-asm="sk-b" type="number" step="any" value="28"></label>
@@ -621,13 +631,14 @@ export class AssemblyStudioPanel {
           <label>Rotate (°)<input data-asm="sk-rot" type="number" step="any" value="0"></label>
           <label>Scale<input data-asm="sk-scale" type="number" step="0.1" min="0.1" value="1"></label>
         </div>
+        </details>
         <button type="button" class="quiet-button" data-asm="preview-sketch">Preview sketch on plane</button>
 
         <div class="section-heading">3D Solid Operations</div>
         <div class="mech-grid">
           <label>Extrude depth (mm)<input data-asm="ext-depth" type="number" step="any" value="20"></label>
           <label>Revolve angle (°)<input data-asm="rev-angle" type="number" step="any" min="5" max="360" value="360"></label>
-          <label>Revolve offset (mm)<input data-asm="rev-offset" type="number" step="any" min="0" value="12"></label>
+          <label>Axis clearance (mm)<input data-asm="rev-offset" type="number" step="any" min="0.001" value="12"></label>
           <label><input type="checkbox" data-asm="ext-sym"> Symmetric extrude</label>
         </div>
         <div class="mech-actions">
@@ -697,6 +708,7 @@ export class AssemblyStudioPanel {
 
       <div data-asm-page="transform" class="control-group" hidden>
         <p class="hint" data-asm="sel-label">Select a component in the viewport or tree to move, rotate or duplicate.</p>
+        <label>Component<select data-asm="selected-part"></select></label>
         <div class="mech-grid">
           <label>Move X (mm)<input data-asm="tx" type="number" step="any" value="0"></label>
           <label>Move Y (mm)<input data-asm="ty" type="number" step="any" value="0"></label>
@@ -706,6 +718,8 @@ export class AssemblyStudioPanel {
           <label>Rot Y (°)<input data-asm="ry" type="number" step="any" value="0"></label>
         </div>
         <div class="mech-actions">
+          <button type="button" class="quiet-button" data-asm="move-handle" aria-pressed="false">Move handles</button>
+          <button type="button" class="quiet-button" data-asm="rotate-handle" aria-pressed="false">Rotation rings</button>
           <button type="button" class="action-button" data-asm="apply-xform">Apply transform</button>
           <button type="button" class="quiet-button" data-asm="duplicate-part">Duplicate</button>
           <button type="button" class="quiet-button" data-asm="delete-part">Remove</button>
@@ -722,6 +736,33 @@ export class AssemblyStudioPanel {
     host.append(this.root);
     this.$ = key => this.root.querySelector(`[data-asm="${key}"]`);
     this.planes = new DatumPlaneOverlay(this.scene);
+    const panel = this;
+    this.sketch = new ViewportSketch(scene, THREE, {
+      get plane() { return panel.$('plane').value; },
+      get kind() {
+        const kind = panel.$('sketch-kind').value;
+        return ({polygon:'regular-polygon','free-polygon':'polygon','rounded-rect':'rounded-rectangle'})[kind] || kind;
+      },
+      offset: () => (Number(this.$('plane-offset').value) || 0) * (this.$('plane').value === 'XZ' ? -1 : 1),
+      getProfile: () => this.drawnProfile,
+      profileDrawing,
+      commit: profile => {
+        this.drawnProfile = profile;
+        try { this.currentSketch(); }
+        catch (error) { this.drawnProfile = null; this.notice(error.message, true); return; }
+        this.setDrawing(false, {restore:true});
+        this.previewSketch();
+        this.$('profile-status').textContent = 'Closed profile ready. Set a depth or angle, then Extrude or Revolve.';
+      },
+    }, {
+      active: () => !!this.drawing,
+      snap: () => this.$('snap').checked,
+      onChange: count => {
+        const finish = this.$('finish-profile');
+        finish.hidden = !this.drawing || this.$('sketch-kind').value !== 'free-polygon';
+        finish.disabled = count < 3;
+      },
+    });
     this.wire();
   }
 
@@ -737,26 +778,50 @@ export class AssemblyStudioPanel {
     this.$('export-step').prepend(icon('export'));
     this.$('export-step-2').prepend(icon('export'));
 
+    for (const [key, glyph] of [['draw','sketch'],['normal','plane-normal'],['finish-profile','face'],['move-handle','move'],['rotate-handle','gizmo-rotate']]) {
+      this.$(key).prepend(icon(glyph));
+    }
+    this.$('draw').onclick = () => this.setDrawing(!this.drawing);
+    this.$('normal').onclick = () => this.scene.orient(({XY:[0,0,1],XZ:[0,-1,0],YZ:[1,0,0]})[this.$('plane').value]);
+    this.$('finish-profile').onclick = () => {
+      if (!this.sketch.finish()) this.notice('Close a profile with at least three distinct corners.', true);
+    };
+    this.$('selected-part').onchange = () => {
+      const value = this.$('selected-part').value;
+      this.selectPart(value === '' ? null : this.scene.parts[Number(value)]);
+    };
+    this.$('move-handle').onclick = () => this.onHandleMode?.('translate');
+    this.$('rotate-handle').onclick = () => this.onHandleMode?.('rotate');
     const updatePlane = () => {
+      this.drawnProfile = null;
+      this.sketch.reset();
       this.planes.setActive(this.$('plane').value, Number(this.$('plane-offset').value) || 0);
-      if (this.planes.group.visible) this.previewSketch();
+      if (this.planes.group.visible) {
+        if (this.$('sketch-kind').value === 'free-polygon') this.planes.showSketchPreview(null);
+        else this.previewSketch();
+        this.syncPreviewVisibility();
+      }
     };
     this.$('toggle-planes').onclick = () => {
-      const next = !this.planes.group.visible;
+      const next = !this.planesShown;
+      this.planesShown = next;
       this.planes.setVisible(next);
       this.$('toggle-planes').setAttribute('aria-pressed', String(next));
       this.$('toggle-planes').textContent = next ? 'Hide planes' : 'Show planes';
-      if (next) this.previewSketch();
-      else this.planes.showSketchPreview(null);
+      if (next && (this.drawnProfile || this.$('sketch-kind').value !== 'free-polygon')) this.previewSketch();
+      this.syncPreviewVisibility();
     };
     this.$('plane').onchange = updatePlane;
     this.$('plane-offset').oninput = updatePlane;
-    this.$('preview-sketch').onclick = () => {
-      if (!this.planes.group.visible) this.$('toggle-planes').click();
-      this.previewSketch();
-    };
+    this.$('preview-sketch').onclick = () => this.previewSketch();
     for (const key of ['sketch-kind', 'sk-a', 'sk-b', 'sk-u', 'sk-v', 'sk-rot', 'sk-scale']) {
-      this.$(key).oninput = () => { if (this.planes.group.visible) this.previewSketch(); };
+      this.$(key).oninput = () => {
+        this.drawnProfile = null;
+        this.sketch.reset();
+        this.planes.showSketchPreview(null);
+        this.syncPreviewVisibility();
+        if (this.planesShown && !this.drawing && this.$('sketch-kind').value !== 'free-polygon') this.previewSketch();
+      };
     }
     this.$('do-extrude').onclick = () => this.runExtrude();
     this.$('do-revolve').onclick = () => this.runRevolve();
@@ -803,7 +868,44 @@ export class AssemblyStudioPanel {
     };
   }
 
+  setDrawing(active, {restore=false} = {}) {
+    if (active) {
+      this.drawnProfile = null;
+      this.planes.showSketchPreview(null);
+      this.planesShown = false;
+      this.planes.setVisible(false);
+      this.$('toggle-planes').setAttribute('aria-pressed', 'false');
+      this.$('toggle-planes').textContent = 'Show planes';
+    }
+    this.drawing = active;
+    this.$('draw').setAttribute('aria-pressed', String(active));
+    this.$('profile-status').textContent = active
+      ? this.$('sketch-kind').value === 'free-polygon'
+        ? 'Click corners, then close the polygon.'
+        : 'Drag on the sketch plane to draw the profile.'
+      : 'Draw a closed profile or use the dimensions above. Browser modeling is experimental and creates mesh geometry.';
+    this.onSketchMode?.(active, restore);
+    if (active) this.$('normal').click();
+    this.sketch.reset();
+  }
+
+  syncPreviewVisibility() {
+    for (const {holder} of Object.values(this.planes.planes)) holder.visible = !!this.planesShown;
+    this.planes.setVisible(!!(this.planesShown || this.planes.sketchLine));
+  }
+
+  close() {
+    this.planesShown = false;
+    if (this.drawing) this.setDrawing(false, {restore:true});
+    this.planes.showSketchPreview(null);
+    this.syncPreviewVisibility();
+    this.$('toggle-planes').setAttribute('aria-pressed', 'false');
+    this.$('toggle-planes').textContent = 'Show planes';
+  }
+
   showTab(tab) {
+    this.activeTab = tab;
+    if (tab !== 'design') this.close();
     for (const btn of this.root.querySelectorAll('[data-asm-tab]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.asmTab === tab));
     }
@@ -815,6 +917,16 @@ export class AssemblyStudioPanel {
 
   currentSketch() {
     const kind = this.$('sketch-kind').value;
+    if (this.drawnProfile) {
+      const {points, radius} = profileDrawing(this.drawnProfile);
+      const outline = radius ? Array.from({length:64}, (_, i) => {
+        const angle = i * Math.PI / 32;
+        return [points[0][0] + radius * Math.cos(angle), points[0][1] + radius * Math.sin(angle)];
+      }) : points;
+      return buildSketchProfile('custom', {points:outline, plane:this.drawnProfile.plane,
+        planeOffset:Number(this.$('plane-offset').value) || 0});
+    }
+    if (kind === 'free-polygon') throw Error('Draw and close the polygon before creating a solid.');
     const a = Number(this.$('sk-a').value) || 40;
     const b = Number(this.$('sk-b').value) || 28;
     return buildSketchProfile(kind, {
@@ -836,6 +948,7 @@ export class AssemblyStudioPanel {
       const sk = this.currentSketch();
       this.planes.setActive(sk.plane, sk.planeOffset);
       this.planes.showSketchPreview(sk);
+      this.syncPreviewVisibility();
     } catch (e) {
       this.notice(e.message, true);
     }
@@ -843,15 +956,17 @@ export class AssemblyStudioPanel {
 
   runExtrude() {
     try {
+      if (this.drawing) throw Error('Complete the viewport profile first.');
       const sk = this.currentSketch();
       const depth = Number(this.$('ext-depth').value);
       const symmetric = this.$('ext-sym').checked;
       const partDef = extrudeSketch(sk, { depth, symmetric });
       const added = appendPartsToScene(this.scene, [partDef]);
       this.planes.showSketchPreview(null);
+      this.syncPreviewVisibility();
       this.onSceneChanged(partDef.name);
       if (added[0]) this.selectPart(added[0]);
-      this.notice(`Extruded ${partDef.name}.`);
+      this.notice('Extrusion added.');
     } catch (e) {
       this.notice(e.message, true);
     }
@@ -859,15 +974,17 @@ export class AssemblyStudioPanel {
 
   runRevolve() {
     try {
+      if (this.drawing) throw Error('Complete the viewport profile first.');
       const sk = this.currentSketch();
-      const angleDeg = Number(this.$('rev-angle').value) || 360;
-      const radialOffset = Number(this.$('rev-offset').value) || 12;
+      const angleDeg = Number(this.$('rev-angle').value);
+      const radialOffset = Number(this.$('rev-offset').value);
       const partDef = revolveSketch(sk, { angleDeg, radialOffset });
       const added = appendPartsToScene(this.scene, [partDef]);
       this.planes.showSketchPreview(null);
+      this.syncPreviewVisibility();
       this.onSceneChanged(partDef.name);
       if (added[0]) this.selectPart(added[0]);
-      this.notice(`Revolved ${partDef.name}.`);
+      this.notice('Revolved part added.');
     } catch (e) {
       this.notice(e.message, true);
     }
@@ -895,7 +1012,19 @@ export class AssemblyStudioPanel {
   syncSelection() {
     const part = this.getSelected();
     const label = this.$('sel-label');
+    if (this.activeTab === 'transform') {
+      const picker = this.$('selected-part');
+      const choices = this.scene.parts.map((item,index) => [String(index),item.name]);
+      const signature = JSON.stringify(choices);
+      if (picker.dataset.parts !== signature) {
+        picker.replaceChildren(new Option('Choose a component',''),...choices.map(([value,name])=>new Option(name,value)));
+        picker.dataset.parts = signature;
+      }
+      picker.value = part ? String(this.scene.parts.indexOf(part)) : '';
+    }
+    for (const key of ['move-handle','rotate-handle','apply-xform','duplicate-part','delete-part']) this.$(key).disabled = !part;
     if (!part) {
+      for (const key of ['tx','ty','tz','rx','ry','rz']) this.$(key).value = '';
       label.textContent = 'Select a component in the viewport or tree to move, rotate or duplicate.';
       return;
     }
@@ -1098,18 +1227,9 @@ export class AssemblyStudioPanel {
   applyTransform() {
     const part = this.getSelected();
     if (!part) { this.notice('Select a component first.', true); return; }
-    part.mesh.position.set(
-      Number(this.$('tx').value) || 0,
-      Number(this.$('ty').value) || 0,
-      Number(this.$('tz').value) || 0
-    );
-    part.mesh.rotation.set(
-      THREE.MathUtils.degToRad(Number(this.$('rx').value) || 0),
-      THREE.MathUtils.degToRad(Number(this.$('ry').value) || 0),
-      THREE.MathUtils.degToRad(Number(this.$('rz').value) || 0)
-    );
-    part.mesh.updateMatrixWorld();
-    this.scene.invalidate();
+    const position = new THREE.Vector3(...['tx','ty','tz'].map(key => Number(this.$(key).value)));
+    const rotation = new THREE.Euler(...['rx','ry','rz'].map(key => THREE.MathUtils.degToRad(Number(this.$(key).value))));
+    if (!this.onPlacement(part, position, new THREE.Quaternion().setFromEuler(rotation))) return;
     this.notice(`Updated placement for ${part.name}.`);
   }
 
@@ -1135,6 +1255,7 @@ export class AssemblyStudioPanel {
     const part = this.getSelected();
     if (!part) { this.notice('Select a component to remove.', true); return; }
     const name = part.name;
+    this.selectPart(null);
     removePartFromScene(this.scene, part);
     this.onSceneChanged(`Removed ${name}`);
     this.syncSelection();

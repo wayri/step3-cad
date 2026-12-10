@@ -25,10 +25,10 @@ export class NavigationCube{
  constructor(scene,host,onNavigate=()=>{}){
   this.scene=scene;this.host=host;this.onNavigate=onNavigate;this.drag=null;this.moved=false;
   host.className='navigation-cube';host.setAttribute('aria-label','CAD view navigation');
-  this.svg=svgElement('svg');this.svg.setAttribute('viewBox','14 14 112 112');this.svg.setAttribute('aria-label','Navigation cube. Click a face, edge, or corner; drag to orbit.');
+  this.svg=svgElement('svg');this.svg.setAttribute('viewBox','14 14 112 112');this.svg.setAttribute('aria-label','Navigation cube. Click a face, edge, or corner. Shift-click for the opposite view. Drag to orbit.');
   this.faces=CUBE_FACES.map(face=>this.makeSurface({...face,kind:'face',vertices:face.vertices.map(p=>p.map((v,i)=>face.direction[i]?v:v*INSET))}));
   this.targets=cubeTargets().map(target=>this.makeSurface({...target,vertices:targetVertices(target.direction)}));
-  this.surfaces=[...this.faces,...this.targets];host.append(this.svg);
+  this.surfaces=[...this.faces,...this.targets];host.prepend(this.svg);
   this.svg.addEventListener('pointerdown',event=>{if(event.button!==0)return;this.drag=[event.clientX,event.clientY];this.moved=false;event.stopPropagation();});
   this.svg.addEventListener('pointermove',event=>{if(!this.drag)return;const dx=event.clientX-this.drag[0],dy=event.clientY-this.drag[1];if(!this.moved&&Math.hypot(dx,dy)<4)return;this.moved=true;if(!this.svg.hasPointerCapture(event.pointerId))this.svg.setPointerCapture(event.pointerId);scene.orbitView(dx,dy);this.drag=[event.clientX,event.clientY];this.onNavigate('Custom');});
   this.svg.addEventListener('pointerup',event=>{this.drag=null;if(this.svg.hasPointerCapture(event.pointerId))this.svg.releasePointerCapture(event.pointerId);if(this.moved){event.preventDefault();event.stopPropagation();}});
@@ -40,10 +40,19 @@ export class NavigationCube{
   group.classList.add('cube-surface',`cube-${surface.kind}`);group.setAttribute('role','button');group.setAttribute('aria-label',`View ${surface.label}${surface.kind==='face'?'':` ${surface.kind}`}`);group.setAttribute('tabindex','0');
   group.append(polygon);
   let text=null;if(surface.kind==='face'){text=svgElement('text');text.textContent=surface.label.toUpperCase();text.setAttribute('text-anchor','middle');text.setAttribute('dominant-baseline','central');text.setAttribute('pointer-events','none');group.append(text);}
-  this.activate(group,()=>{this.scene.orient(surface.direction);this.onNavigate(surface.label);});this.svg.append(group);
+  const title=svgElement('title');
+  title.textContent=`${surface.label} · Shift-click for opposite`;
+  group.append(title);
+  this.activate(group,event=>{
+   const target=event.shiftKey
+    ? this.surfaces.find(candidate=>candidate.direction.every((value,index)=>value===-surface.direction[index]))
+    : surface;
+   this.scene.orient(target.direction);
+   this.onNavigate(target.label);
+  });this.svg.append(group);
   return {...surface,group,polygon,text};
  }
- activate(element,action){element.addEventListener('click',event=>{event.stopPropagation();if(!this.moved)action();this.moved=false;});element.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();action();}});}
+ activate(element,action){element.addEventListener('click',event=>{event.stopPropagation();if(!this.moved||event.detail===0)action(event);this.moved=false;});element.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();action(event);}});}
  update(){
   const camera=this.scene.camera;camera.updateMatrixWorld();const q=camera.quaternion,back=new THREE.Vector3(0,0,1).applyQuaternion(q);
   for(const surface of this.surfaces){

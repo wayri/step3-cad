@@ -38,7 +38,7 @@ def json_value(data):
 
 def inspect_project(path):
     with path.open('rb') as stream:
-        if stream.seek(0, 2) > 8 * MIB + MIB // 2 + 1024:
+        if stream.seek(0, 2) > 8 * MIB + 4 * MIB + 1024:
             raise ValueError('Project exceeds the inspection project archive size limit.')
         stream.seek(0)
         with ZipFile(stream) as archive:
@@ -46,7 +46,7 @@ def inspect_project(path):
             if [item.filename for item in members] != ['manifest.json', 'assembly.step']:
                 raise ValueError('Expected the inspection project manifest and STEP member.')
             if any(item.compress_type != ZIP_STORED or not 0 < item.file_size <= limit
-                   for item, limit in zip(members, (MIB // 2, 8 * MIB))):
+                   for item, limit in zip(members, (4 * MIB, 8 * MIB))):
                 raise ValueError('Project members are outside inspection project storage limits.')
             manifest = json_value(archive.read(members[0]))
             if not isinstance(manifest, dict):
@@ -62,6 +62,12 @@ def inspect_project(path):
                 raise ValueError('STEP source hash does not match the manifest.')
     section = view.get('section')
     finishes = view.get('appearance')
+    review = view.get('review')
+    review_views = review.get('views') if isinstance(review, dict) else None
+    if review is not None and (not isinstance(review_views, list) or not 1 <= len(review_views) <= 24
+                               or any(not isinstance(item, dict) or not isinstance(item.get('name'), str)
+                                      or not 1 <= len(item['name']) <= 80 for item in review_views)):
+        raise ValueError('Invalid saved review gallery.')
     return {
         'format': manifest['format'], 'version': 1, 'units': 'mm',
         'source': {'name': source['name'], 'sha256': digest, 'bytes': members[1].file_size},
@@ -70,6 +76,7 @@ def inspect_project(path):
             'section': {key: section.get(key) for key in ('enabled', 'axis', 'offsets', 'flip')}
             if isinstance(section, dict) else None,
             'finishOverrides': len(finishes) if isinstance(finishes, list) else 0,
+            **({'reviewViews': [item['name'] for item in review_views]} if review_views else {}),
         },
     }
 

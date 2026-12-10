@@ -346,3 +346,23 @@ body.light { --geometry-hover:#a74a00; }
 @media(max-width:640px) {
  #new-workspace span { display:none; }
 }
+
+
+.navigation-cube {height:auto;display:grid;justify-items:center}
+.navigation-cube > svg {display:block;touch-action:none}
+.cube-actions {display:flex;gap:1px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--chrome)}
+.cube-actions .icon-button {width:25px;height:25px;padding:5px}
+.cube-actions .icon {width:15px;height:15px;touch-action:auto;cursor:inherit}
+.component .select-component[aria-pressed=true] {color:var(--accent)}
+.component.viewport-hover:not(.selected) {background:var(--raised)}
+
+#inspector > .panel-heading {position:sticky;top:-16px;z-index:1;background:var(--panel);padding-block:6px}
+.assembly-studio-panel [data-asm-page="design"] .mech-actions label {flex-direction:row;align-items:center;margin:0}
+.assembly-studio-panel [data-asm-page="design"] .mech-actions input[type="checkbox"] {width:auto}
+
+#review-panel input,#review-list {width:100%;min-width:0;padding:7px;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:5px}
+#review-list option {padding:5px}
+.review-actions {display:flex;align-items:center;gap:5px}
+.review-actions .action-button {width:auto;padding-inline:9px;flex:1}
+#review-markup {align-self:start}
+#review-panel .action-button {min-height:35px;height:auto;white-space:normal}

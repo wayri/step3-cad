@@ -14,10 +14,15 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
-## Development snapshot
+## Version 0.2.12
 
-This tree includes the workspace changes developed through the 0.2.9 Chrome
-preview. Published extension builds are versioned separately.
+- Save multiple named review views with independent markup, cameras, sections
+  and component visibility. Share an offline HTML report or reopen a STEP
+  model with its review gallery in an interactive .step3 project.
+- Cross-select between the assembly tree, Arrange panel and viewport. The
+  navigation cube supports opposite views, roll and camera recall.
+- Experimental browser modeling supports viewport sketches, extrusions,
+  capped revolutions and numeric placement controls.
 
 - Inspection adds source colors, browser exploded previews, and viewport
   picking improvements. Collision-checked removal and exact BRep analysis

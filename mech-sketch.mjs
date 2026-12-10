@@ -83,7 +83,7 @@ export function makeSketchProfile(kind, plane, points, offset = 0, template = {}
   }
   if (kind === 'regular-polygon') {
     return copyProfile({ kind, plane, origin: planeToWorld(start, plane, offset),
-      radius: distance(start, end), sides: template.sides ?? 6 });
+      radius: distance(start, end), sides: template?.sides ?? 6 });
   }
   const [x1, y1] = start;
   const [x2, y2] = end;
@@ -93,7 +93,7 @@ export function makeSketchProfile(kind, plane, points, offset = 0, template = {}
   }
   if (['rectangle', 'rounded-rectangle', 'slot'].includes(kind)) {
     return copyProfile({ kind, plane, origin: planeToWorld([Math.min(x1, x2), Math.min(y1, y2)], plane, offset),
-      width, height, radius: Math.min(template.radius ?? 4, Math.min(width, height) / 4) });
+      width, height, radius: Math.min(template?.radius ?? 4, Math.min(width, height) / 4) });
   }
   return null;
 }
@@ -103,6 +103,30 @@ function defaultProfile(kind, plane) {
   if (kind === 'ellipse') return makeSketchProfile(kind, plane, [[0, 0], [20, 12]]);
   if (kind === 'polygon') return makeSketchProfile(kind, plane, [[-20, -15], [20, -15], [20, 5], [0, 15], [-20, 5]]);
   return makeSketchProfile(kind, plane, [[-20, -15], [20, 15]]);
+}
+
+export function profileDrawing(profile) {
+  const [u, v] = PLANE_AXES[profile.plane].map(axis => profile.origin[axis]);
+  if (profile.kind === 'circle') return { points: [[u, v]], radius: profile.radius };
+  if (profile.kind === 'polygon') return { points: profile.points.map(([x, y]) => [u + x, v + y]) };
+  const radial = (x, y, a, b, angle) => [x + a * Math.cos(angle), y + b * Math.sin(angle)];
+  if (profile.kind === 'ellipse') return { points: Array.from({ length: 64 }, (_, i) =>
+    radial(u, v, profile.radiusX, profile.radiusY, 2 * Math.PI * i / 64)) };
+  if (profile.kind === 'regular-polygon') return { points: Array.from({ length: profile.sides }, (_, i) =>
+    radial(u, v, profile.radius, profile.radius, 2 * Math.PI * i / profile.sides)) };
+  const right = u + profile.width;
+  const top = v + profile.height;
+  if (profile.kind === 'rectangle') return { points: [[u, v], [right, v], [right, top], [u, top]] };
+  const radius = profile.kind === 'slot' ? profile.height / 2 : profile.radius;
+  const arc = (x, y, start, sweep) => Array.from({ length: 17 }, (_, i) =>
+    radial(x, y, radius, radius, Math.PI * (start + sweep * i / 16)));
+  if (profile.kind === 'slot') return { points: [
+    ...arc(right - radius, v + radius, -.5, 1), ...arc(u + radius, v + radius, .5, 1),
+  ] };
+  return { points: [
+    ...arc(right - radius, v + radius, -.5, .5), ...arc(right - radius, top - radius, 0, .5),
+    ...arc(u + radius, top - radius, .5, .5), ...arc(u + radius, v + radius, 1, .5),
+  ] };
 }
 
 export class SketchEditor {
@@ -338,29 +362,7 @@ export class SketchEditor {
     this.draw();
   }
 
-  profileDrawing(profile) {
-    const [u, v] = PLANE_AXES[profile.plane].map(axis => profile.origin[axis]);
-    if (profile.kind === 'circle') return { points: [[u, v]], radius: profile.radius };
-    if (profile.kind === 'polygon') return { points: profile.points.map(([x, y]) => [u + x, v + y]) };
-    const radial = (x, y, a, b, angle) => [x + a * Math.cos(angle), y + b * Math.sin(angle)];
-    if (profile.kind === 'ellipse') return { points: Array.from({ length: 64 }, (_, i) =>
-      radial(u, v, profile.radiusX, profile.radiusY, 2 * Math.PI * i / 64)) };
-    if (profile.kind === 'regular-polygon') return { points: Array.from({ length: profile.sides }, (_, i) =>
-      radial(u, v, profile.radius, profile.radius, 2 * Math.PI * i / profile.sides)) };
-    const right = u + profile.width;
-    const top = v + profile.height;
-    if (profile.kind === 'rectangle') return { points: [[u, v], [right, v], [right, top], [u, top]] };
-    const radius = profile.kind === 'slot' ? profile.height / 2 : profile.radius;
-    const arc = (x, y, start, sweep) => Array.from({ length: 17 }, (_, i) =>
-      radial(x, y, radius, radius, Math.PI * (start + sweep * i / 16)));
-    if (profile.kind === 'slot') return { points: [
-      ...arc(right - radius, v + radius, -.5, 1), ...arc(u + radius, v + radius, .5, 1),
-    ] };
-    return { points: [
-      ...arc(right - radius, v + radius, -.5, .5), ...arc(right - radius, top - radius, 0, .5),
-      ...arc(u + radius, top - radius, .5, .5), ...arc(u + radius, v + radius, 1, .5),
-    ] };
-  }
+  profileDrawing(profile) { return profileDrawing(profile); }
 
   draw() {
     const view = this.view();

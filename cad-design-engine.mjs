@@ -90,7 +90,24 @@ export function buildSketchProfile(kind, params = {}) {
       raw.push([-straight + r * Math.cos(a), r * Math.sin(a)]);
     }
   } else if (kind === 'custom' && Array.isArray(params.points) && params.points.length >= 3) {
-    raw = params.points.map(([u, v]) => [Number(u) || 0, Number(v) || 0]);
+    raw = params.points;
+    if (raw.length > 512 || !raw.every(point => point.length === 2 && point.every(Number.isFinite))) {
+      throw Error('Use a closed profile with 3 to 512 finite points.');
+    }
+    const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    for (let i = 0; i < raw.length; i++) {
+      const a = raw[i], b = raw[(i+1)%raw.length];
+      for (let j = i+2; j < raw.length; j++) {
+        if (i === 0 && j === raw.length-1) continue;
+        const c = raw[j], d = raw[(j+1)%raw.length];
+        const overlaps = [0,1].every(axis =>
+          Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],d[axis])) <=
+          Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],d[axis])));
+        if (overlaps && cross(a,b,c)*cross(a,b,d) <= 0 && cross(c,d,a)*cross(c,d,b) <= 0) {
+          throw Error('The sketch outline crosses or touches itself.');
+        }
+      }
+    }
   } else {
     throw Error(`Unsupported sketch primitive: ${kind}`);
   }
@@ -168,7 +185,7 @@ export function extrudeSketch(sketch, {
 }
 
 /**
- * Revolve (rotate) a 2D sketch profile around its V or U axis by angleDeg (up to 360°).
+ * Revolve around an axis parallel to V, offset left of the profile by the axis clearance.
  */
 export function revolveSketch(sketch, {
   angleDeg = 360,
@@ -177,19 +194,39 @@ export function revolveSketch(sketch, {
   color = [0.76, 0.62, 0.42],
   name = '',
 } = {}) {
-  const deg = Math.max(5, Math.min(360, Number(angleDeg) || 360));
+  const deg = Number(angleDeg), clearance = Number(radialOffset);
+  if (!(deg >= 5 && deg <= 360)) throw Error('Enter a revolve angle between 5° and 360°.');
+  if (!Number.isFinite(clearance) || clearance <= 0) throw Error('Axis clearance must be greater than zero.');
   const segs = Math.max(8, Math.min(96, Math.round(Number(segments) || 36)));
-  const minU = Math.min(...sketch.points.map(p => p[0]));
-  const shiftU = Math.max(0, Number(radialOffset) || 0) - Math.min(0, minU) + 0.5;
-
-  const lathePts = sketch.points.map(([u, v]) => new THREE.Vector2(Math.max(0.05, u + shiftU), v));
-  lathePts.push(lathePts[0].clone()); // close profile loop
-
-  const geom = new THREE.LatheGeometry(lathePts, segs, 0, deg * DEG2RAD);
+  const axisU = Math.min(...sketch.points.map(point => point[0])) - clearance;
+  const outline = sketch.points.map(point => new THREE.Vector2(...point));
+  if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+  const width = outline.length, closedSweep = deg === 360, rings = closedSweep ? segs : segs + 1;
+  const positions = new Float32Array(rings * width * 3), triangles = [];
   const basis = planeBasis(sketch.plane, sketch.planeOffset);
-  geom.applyMatrix4(basis.matrix);
-  const { positions, index } = buffersFromGeometry(geom);
-  geom.dispose();
+  const point = new THREE.Vector3();
+  for (let ring = 0; ring < rings; ring++) {
+    const angle = deg * DEG2RAD * ring / segs;
+    for (let i = 0; i < width; i++) {
+      const {x,y} = outline[i], radius = x - axisU;
+      point.set(axisU + radius * Math.cos(angle), y, -radius * Math.sin(angle)).applyMatrix4(basis.matrix);
+      point.toArray(positions, (ring * width + i) * 3);
+    }
+  }
+  for (let ring = 0; ring < segs; ring++) {
+    const start = ring * width, end = ((ring + 1) % rings) * width;
+    for (let i = 0; i < width; i++) {
+      const j = (i + 1) % width;
+      triangles.push(start + i, end + i, start + j, start + j, end + i, end + j);
+    }
+  }
+  if (!closedSweep) {
+    const end = (rings - 1) * width;
+    for (const [a,b,c] of THREE.ShapeUtils.triangulateShape(outline, [])) {
+      triangles.push(a,b,c,end+a,end+c,end+b);
+    }
+  }
+  const index = Uint32Array.from(triangles);
 
   const uid = `revolve-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   return {
