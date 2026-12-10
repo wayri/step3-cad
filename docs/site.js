@@ -2,27 +2,27 @@ const workflows = {
   section: {
     file: 'section.png',
     alt: 'Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD',
-    caption: 'Move a section plane through the model to expose gears, shafts, and bearings.',
+    caption: 'Gearbox cutaway with hatched faces',
   },
   finish: {
     file: 'finish.png',
     alt: 'Gearbox finished in satin metal with roughness and metalness controls visible',
-    caption: 'Try satin metal, polished metal, matte polymer, or gloss paint and adjust the finish live.',
+    caption: 'Satin metal with live finish controls',
   },
   drawing: {
     file: 'drawing.png',
     alt: 'Engineering drawing of a mounting plate open in the step3 CAD drawing workspace',
-    caption: 'Open engineering drawings in the same workspace and move between sheets.',
+    caption: 'Mounting plate drawing',
   },
   review: {
     file: 'review.png',
     alt: 'Assembly with an arrow and text annotation beside the saved review views panel',
-    caption: 'Store inspection findings as named review views, each with its own camera and markup.',
+    caption: 'A named review with arrows and text',
   },
   profile: {
     file: 'face-profile.png',
     alt: 'Extruded rectangular solid created from an extracted planar face profile',
-    caption: 'Export a planar face to DXF or start an editable profile project from its boundary.',
+    caption: 'A planar face reused as a solid profile',
   },
 };
 const image = document.querySelector('#workflow-image');

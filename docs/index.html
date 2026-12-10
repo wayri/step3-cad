@@ -22,57 +22,51 @@
       <div class="intro">
         <p class="product">step3 CAD · Offline STEP viewer</p>
         <h1>See inside the assembly.</h1>
-        <p>Inspect STEP assemblies and engineering drawings on your device. Section, measure and mark up the fit, then share an offline review or extract a planar face to DXF.</p>
+        <p>Section, measure and mark up CAD models offline.</p>
         <a class="primary" href="https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj">Chrome Web Store</a>
         <a class="secondary" href="https://github.com/wayri/step3-cad/releases/latest">Downloads</a>
       </div>
       <figure id="workflows" class="showcase">
-        <div class="choices" role="group" aria-label="Choose a workflow">
-          <button type="button" data-view="section" aria-pressed="true">Cross-section</button>
-          <button type="button" data-view="finish" aria-pressed="false">Surface finish</button>
-          <button type="button" data-view="drawing" aria-pressed="false">Drawing</button>
-          <button type="button" data-view="review" aria-pressed="false">Review views</button>
-          <button type="button" data-view="profile" aria-pressed="false">Face to DXF</button>
-        </div>
         <img id="workflow-image" src="assets/section.png" width="1280" height="800" alt="Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD">
-        <figcaption id="workflow-caption" aria-live="polite">Move a section plane through the model to expose gears, shafts, and bearings.</figcaption>
+        <div class="choices" role="group" aria-label="Choose a workflow">
+          <button type="button" data-view="section" aria-pressed="true"><img src="assets/section.png" alt=""><span>Section</span></button>
+          <button type="button" data-view="finish" aria-pressed="false"><img src="assets/finish.png" alt=""><span>Materials</span></button>
+          <button type="button" data-view="drawing" aria-pressed="false"><img src="assets/drawing.png" alt=""><span>Drawings</span></button>
+          <button type="button" data-view="review" aria-pressed="false"><img src="assets/review.png" alt=""><span>Markup</span></button>
+          <button type="button" data-view="profile" aria-pressed="false"><img src="assets/face-profile.png" alt=""><span>Face to DXF</span></button>
+        </div>
+        <figcaption id="workflow-caption" aria-live="polite">Gearbox cutaway with hatched faces</figcaption>
       </figure>
     </section>
-    <section class="details shell" aria-label="Review workflows">
-      <article><h2>Measure the fit</h2><p>Isolate individual components, inspect cut faces, and take measurements directly in the viewport.</p></article>
-      <article><h2>Save the inspection</h2><p>Save multiple named views with their cameras, sections, visibility and annotations. Reopen the source STEP with its review in a portable <code>.step3</code> archive, or share a standalone visual HTML report.</p></article>
-      <article><h2>Review drawings</h2><p>Open engineering drawing sheets, switch pages, and inspect dimensions next to your assembly workflow.</p></article>
-    </section>
     <section id="capabilities" class="source shell">
-      <h2>Capabilities by workspace</h2>
-      <div class="webview-summary">
-        <div><h3>3D inspection</h3><p>Open STEP and STL mesh previews. Cross-select parts between the tree and viewport, apply X/Y/Z hatched sections, inspect snapped geometry, and use source colors, material appearance and exploded previews. Mesh measurements and explosion paths are approximate.</p></div>
-        <div><h3>Drawings and profiles</h3><p>Review PDF, SVG, supported 2D ASCII DXF, PNG and JPEG. Select a planar CAD face to export DXF or open an editable profile. Browser DXF boundaries follow display tessellation. The native workspace can generate associative drawing drafts and export vector PDF.</p></div>
-        <div><h3>Native FreeCAD workspace</h3><p>Inspect STEP, IGES, OpenCascade BREP and saved FreeCAD geometry, plus STL and polygonal OBJ. Native BRep supports exact geometric queries, static gap analysis and checked removal workflows. Blender Cycles rendering is optional.</p></div>
-        <div><h3>Modeling and motion</h3><p>Experimental viewport sketches, extrusions, capped revolutions, and numeric part placement. Author axes, hinges, sliders and travel limits for pose preview. Motion and mesh-based analyses are experimental.</p></div>
-        <div><h3>Fabrication</h3><p>Inspect print meshes and export STL or 3MF. The experimental sheet-metal tool creates a single-bend bracket and a flat DXF. Export support depends on the source and engine.</p></div>
-        <div><h3>ECAD and files</h3><p>Preview KiCad boards and use the local workspace for linked PCB and enclosure review. A supported system picker can read and save projects on mounted or synced drives. Direct cloud-provider login is separate.</p></div>
-      </div>
-      <p>See the capability list in the running build for its formats, limits and enabled tools. Proprietary CAD models can be exported to STEP in their authoring application.</p>
+      <h2>CAD workspace</h2>
+      <ul class="capability-grid">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z M2 10h20m-13 0-5 5m9-5-8 8m12-8-8 8m12-8-8 8"/></svg><div><h3>Inspect</h3><p>Section cuts · Snaps · Exploded views</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v13H9l-5 5z M8 8h8 M8 12h5"/></svg><div><h3>Review</h3><p>Markup · Saved .step3 views · HTML reports</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16h14V8z M14 3v5h5 M8 12h8 M8 16h6"/></svg><div><h3>Drawings</h3><p>PDF · SVG · ASCII DXF · Face extraction</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v18h18v-6 M6 15l9-9 3 3-9 9H6z M15 6l2-2 3 3-2 2"/></svg><div><h3>Model and move</h3><p>Experimental · Sketch · Extrude · Hinges</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z M4 17h16 M8 13l4-4 4 4-4 2z M12 3v4l-2 2h4l-2-2"/></svg><div><h3>Fabricate</h3><p>STL · 3MF · Single-bend flat DXF</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z M8 8h8v8H8z M1 7h3 M1 12h3 M1 17h3 M20 7h3 M20 12h3 M20 17h3 M7 1v3 M12 1v3 M17 1v3 M7 20v3 M12 20v3 M17 20v3"/></svg><div><h3>KiCad</h3><p>Board preview · Enclosure review</p></div></li>
+      </ul>
+      <details class="workspace-details">
+        <summary>Formats and engine details</summary>
+        <ul>
+          <li><strong>Browser preview</strong> · STEP, STL, .step3, PDF, SVG, supported ASCII DXF, PNG and JPEG. Mesh measurements and profile boundaries are approximate.</li>
+          <li><strong>Local FreeCAD</strong> · Adds IGES, OpenCascade BREP, saved FreeCAD geometry and polygonal OBJ. Supports BRep measurements, gap checks, checked removal and vector PDF drawing drafts. Blender Cycles is optional.</li>
+          <li><strong>Local projects</strong> · Supported system pickers can open and save on mounted or synced drives. Editing and mechanism authoring are experimental.</li>
+        </ul>
+        <a href="https://github.com/wayri/step3-cad#start-locally">Local setup ↗</a>
+      </details>
     </section>
     <section id="webview" class="source shell">
       <h2>step3c WebView</h2>
-      <p>Embed an interactive STEP viewer in your local review app, or use the Node API and MCP tool to inspect CAD data you explicitly share. WebView is available in the local development build.</p>
-      <div class="webview-summary">
-        <div><h3>Browser embed</h3><p>Find and select parts and faces, move the section plane, and stream live camera and selection changes. Request a PNG snapshot or extract a planar face to DXF.</p></div>
-        <div><h3>Node and HTTP</h3><p>Read named review views, native parts and faces, and existing minimum-gap results through the authenticated loopback API.</p></div>
-        <div><h3>MCP for assistants</h3><p>Use one tool to discover capabilities and inspect explicitly shared CAD evidence. Fetch detailed schemas or annotation geometry when needed.</p></div>
-      </div>
-      <a class="secondary" href="webview.html">Read the WebView documentation</a>
-    </section>
-    <section id="source" class="source shell">
-      <h2>Build on step3 CAD</h2>
-      <p><strong>Editing in mech Step is experimental.</strong> Work on a copy and verify geometry and placement before using edited models in production.</p>
-      <p>step3 CAD’s application source is available under the Mozilla Public License 2.0. Third-party components retain their own licenses.</p>
-      <a class="secondary" href="https://github.com/wayri/step3-cad">View the source on GitHub</a>
-      <a class="secondary" href="https://wayri.github.io/projects/#project-step3-cad">Wayri portfolio</a>
+      <ul class="developer-links">
+        <li><a href="webview.html#embed">Browser embed <span aria-hidden="true">↗</span></a></li>
+        <li><a href="webview.html#http">HTTP API <span aria-hidden="true">↗</span></a></li>
+        <li><a href="webview.html#mcp">MCP for assistants <span aria-hidden="true">↗</span></a></li>
+      </ul>
     </section>
   </main>
-  <footer class="shell"><span>step3 CAD</span><a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></footer>
+  <footer id="source" class="shell"><span>step3 CAD</span><a href="https://github.com/wayri/step3-cad">GitHub</a><a href="https://wayri.github.io/projects/#project-step3-cad">Wayri portfolio</a><a href="https://www.mozilla.org/MPL/2.0/">MPL 2.0</a></footer>
 </body>
 </html>
