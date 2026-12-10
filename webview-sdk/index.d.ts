@@ -1,0 +1,67 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/// <reference lib="dom" />
+
+export class WebViewError extends Error {
+  readonly code: string;
+  readonly status?: number;
+  constructor(code: string, message: string, status?: number);
+}
+
+export interface ClientOptions {
+  baseUrl: string;
+  token: string;
+  fetch?: typeof globalThis.fetch;
+}
+
+export interface CallOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export interface WebViewClient {
+  call<Result = unknown>(operation: string, args?: Record<string, unknown>, options?: CallOptions): Promise<Result>;
+}
+
+export interface MountOptions {
+  baseUrl: string;
+  title?: string;
+  timeoutMs?: number;
+}
+
+export interface SectionOptions {
+  enabled: boolean;
+  axis?: "x" | "y" | "z";
+  fraction?: number;
+  flip?: boolean;
+}
+
+export interface DrawingView {
+  kind: "drawing";
+  name: string;
+}
+
+export interface ModelView {
+  kind: "model";
+  name: string;
+  components: number;
+  triangles: number;
+  units: "mm";
+  fidelity: "display mesh";
+  section: Required<SectionOptions>;
+}
+
+export type ViewerDescription = { kind: "empty" } | DrawingView | ModelView;
+
+export interface MountedViewer {
+  ready: Promise<void>;
+  open(file: File): Promise<DrawingView | ModelView>;
+  describe(): Promise<ViewerDescription>;
+  fit(): Promise<DrawingView | ModelView>;
+  section(options: SectionOptions): Promise<ModelView>;
+  destroy(): void;
+}
+
+export function createClient(options: ClientOptions): WebViewClient;
+export function mountViewer(container: Element, options: MountOptions): MountedViewer;

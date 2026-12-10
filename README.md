@@ -14,22 +14,24 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
-## What you can do
+## Development snapshot
 
-- Inspect STEP assemblies with component isolation, cross sections, annotations, and measurements.
-- Open engineering drawings, including PDF, SVG, and supported ASCII DXF files.
-- Save a portable `.step3` inspection project with its source and view settings. Legacy `.step1` projects still open.
-- Use the local native workspace for exact geometry queries and experimental editing with FreeCAD.
+This tree includes the workspace changes developed through the 0.2.9 Chrome
+preview. Published extension builds are versioned separately.
 
-## step3c WebView
+- Inspection adds source colors, browser exploded previews, and viewport
+  picking improvements. Collision-checked removal and exact BRep analysis
+  use the native engine.
+- Assembly Studio includes browser mesh modeling, generated mechanism
+  examples, KiCad board previews, and faceted STEP and GLB export. Design,
+  simulation, and mesh-based clearance and DFM checks are experimental.
+- Fabrication includes STL and 3MF output, print-mesh checks, and a single-bend
+  sheet-metal bracket with flat DXF export.
+- The WebView embed, scoped read-only HTTP/MCP tools, and SDK source are
+  included. API and MCP capabilities depend on the installed build.
 
-The development SDK `@wayri/step3c-webview` embeds a local viewer and exposes commands to open files, fit the viewport and move a model section. A scoped, read-only HTTP API and one MCP tool share a discoverable catalog for project metadata, native jobs and existing static gap results. The SDK is available as a local development package. [Read setup, examples and current coverage](https://wayri.github.io/step3-cad/webview.html).
-
-## Use with an AI assistant
-
-Use the [step3 CAD skill](.agents/skills/step3-cad/SKILL.md) for model and drawing inspection, saved views, and WebView integration. Open the repository in Codex, Gemini CLI, or GitHub Copilot to use the shared workspace skill. Claude Code can use the [project entry](.claude/skills/step3-cad/SKILL.md) with `/step3-cad`.
-
-For assistants that accept files or URLs, provide [SKILL.md](https://raw.githubusercontent.com/wayri/step3-cad/main/.agents/skills/step3-cad/SKILL.md) or the [public assistant resource index](https://wayri.github.io/step3-cad/llms.txt). WebView and MCP commands depend on the installed build and sources shared with the session.
+Browser file-size limits are input guards. Successful loading and interaction
+also depend on decoded geometry, available memory, and graphics resources.
 
 ## Start locally
 
@@ -98,7 +100,35 @@ or place text. Select **Done** to navigate normally. Use **Annotate view** again
 to return to the marked camera. Portable `.step3` projects preserve the markup,
 and PNG exports include visible marks.
 
+## Use with an AI assistant
+
+Use the [step3 CAD skill](.agents/skills/step3-cad/SKILL.md) for inspection,
+saved views, and WebView integration. Codex, Gemini CLI, and GitHub Copilot
+can discover the shared workspace skill. Claude Code has a
+[project skill entry](.claude/skills/step3-cad/SKILL.md) for the same workflow.
+For an assistant without a workspace skill loader, provide the skill file or
+the [public assistant resource index](https://wayri.github.io/step3-cad/llms.txt).
+
+## Work from a synced or network drive
+
+In supported Chromium builds, choose **Open** and select your project in the
+system picker. Google Drive for desktop, OneDrive, Dropbox, and mounted network
+shares can be used where they appear in that picker.
+
+Open a STEP file and choose **Save project** to create a `.step3` archive
+in that folder. When a `.step3` archive is opened with the system picker,
+**Save project** writes back to the selected file and **Save project as…**
+chooses a different destination. A legacy `.step1` archive saves as a new
+`.step3` file. The viewer checks for external file changes before committing
+an in-place write. The desktop drive client handles syncing and version
+conflicts between devices. Use **Download inspection project** in browsers
+that do not expose a writable picker. A direct cloud account login is separate.
+
 ## Development
+
+The [step3c WebView SDK](WEBVIEW-SDK.md) includes a browser embed and a Node
+client for the scoped loopback API. The API and the
+[single MCP tool](WEBVIEW-MCP.md) share one operation catalog.
 
 The browser app loads native ES modules directly. There is no application
 bundling step for this distribution. Use browser dev tools and run the focused
@@ -111,7 +141,7 @@ node --test test_mech_sketch.mjs test_mechanism.mjs test_step1_archive.mjs test_
 Run `python -B -m unittest test_ecad_geometry test_ecad_mechanical` with
 FreeCAD Python for the native checks.
 
-New inspection projects use `.step3`. Legacy `.step1` projects remain readable. See [the project format](STEP3-FORMAT.md) for the project archive format and
+See [STEP3-FORMAT.md](STEP3-FORMAT.md) for the project archive format and
 [THIRD-PARTY.md](THIRD-PARTY.md) for dependency notices and the WebAssembly
 build. The top-level [LICENSE](LICENSE) applies to the step3 CAD application source
 listed in [MPL-FILES.txt](MPL-FILES.txt). Separately identified components and

@@ -1,0 +1,18 @@
+{
+  "name": "@wayri/step3c-webview",
+  "version": "0.1.0",
+  "description": "Node API client and browser embed for step3c WebView",
+  "type": "module",
+  "license": "MPL-2.0",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts", "NOTICE"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}

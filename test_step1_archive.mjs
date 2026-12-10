@@ -13,6 +13,7 @@ const source=new File(['ISO-10303-21;\r\nEND-ISO-10303-21;'],'Bracket.step');
 
 test('portable archive preserves exact source bytes and the saved inspection view',async()=>{
  const archive=await writeStepProject(source,validateInspectionView(view));
+ assert.ok(Buffer.from(await archive.arrayBuffer()).includes('"format":"STEP3"'));
  const loaded=await readStepProject(archive);
  assert.equal(loaded.file.name,source.name);
  assert.deepEqual(await loaded.file.arrayBuffer(),await source.arrayBuffer());

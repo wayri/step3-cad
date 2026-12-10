@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ MAX_VERTICES = 1_050_000
 RESOLUTIONS = (384, 512, 768, 1024)
 SAMPLES = (8, 16, 24, 32)
 FINISHES = ('original', 'aluminum', 'plastic')
+MAX_COMPONENTS = 1024
 TIMEOUT_SECONDS = 120
 DISK_RESERVE = 100 * 1024 ** 3
 SCENE_SCRIPT = Path(__file__).with_name('render_scene.py').resolve()
@@ -64,7 +66,7 @@ def vector(value, name, minimum=-1e40, maximum=1e40):
 
 
 def validate_settings(settings):
-    keys = {'samples', 'resolution', 'finish', 'camera', 'color', 'roughness', 'metalness'}
+    keys = {'samples', 'resolution', 'finish', 'camera', 'color', 'roughness', 'metalness', 'componentAppearance'}
     if not isinstance(settings, dict) or settings.keys() - keys:
         raise ValueError('Unrecognized render settings.')
     result = {
@@ -82,6 +84,25 @@ def validate_settings(settings):
             result[key] = scalar(settings[key], 0, 1, key)
     if 'color' in settings:
         result['color'] = vector(settings['color'], 'color', 0, 1)
+    if 'componentAppearance' in settings:
+        entries = settings['componentAppearance']
+        if not isinstance(entries, list) or len(entries) > MAX_COMPONENTS:
+            raise ValueError('Invalid component appearance list.')
+        parts = {}
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {'id', 'tint', 'roughness', 'metalness'}:
+                raise ValueError('Invalid component appearance.')
+            index, tint = entry['id'], entry['tint']
+            if type(index) is not int or not 0 <= index < MAX_COMPONENTS or str(index) in parts:
+                raise ValueError('Invalid or duplicate component appearance ID.')
+            if tint is not None and (not isinstance(tint, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', tint)):
+                raise ValueError('Invalid component color. Use sRGB hex.')
+            parts[str(index)] = {
+                'tint': tint,
+                'roughness': scalar(entry['roughness'], 0, 1, 'component roughness'),
+                'metalness': scalar(entry['metalness'], 0, 1, 'component metalness'),
+            }
+        result['componentAppearance'] = parts
     camera = settings.get('camera')
     if camera is not None:
         if not isinstance(camera, dict) or camera.keys() - {'position', 'target', 'up', 'span', 'aspect'}:
@@ -108,7 +129,7 @@ def validate_meshes(folder):
     with (folder / 'metadata.json').open(encoding='utf-8') as stream:
         meshes = json.load(stream)['meshes']
     vertices = indices = 0
-    if not meshes or len(meshes) > 1024:
+    if not meshes or len(meshes) > MAX_COMPONENTS:
         raise ValueError('The model exceeds the studio renderer component budget.')
     for number, mesh in enumerate(meshes):
         vertex_count, index_count = mesh['vertexCount'], mesh['indexCount']
@@ -120,6 +141,7 @@ def validate_meshes(folder):
             raise ValueError(f'The model exceeds the studio renderer budget of {MAX_TRIANGLES:,} triangles.')
         if (folder / f'mesh-{number}.bin').stat().st_size != vertex_count * 12 + index_count * 4:
             raise ValueError('The model contains incomplete render geometry.')
+    return len(meshes)
 
 
 def render_status(job_folder):
@@ -150,7 +172,9 @@ def start_render(job_folder, settings):
     if executable is None:
         raise RuntimeError('Local Blender executable was not found.')
     folder = Path(job_folder).resolve()
-    validate_meshes(folder)
+    count = validate_meshes(folder)
+    if any(int(index) >= count for index in settings.get('componentAppearance', {})):
+        raise ValueError('A component appearance refers to a different model.')
     if shutil.disk_usage(folder).free < DISK_RESERVE + 64 * 1024 ** 2:
         raise RuntimeError('Studio render requires the 100 GiB free-space reserve on the job drive.')
     with LOCK:

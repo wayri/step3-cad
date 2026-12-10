@@ -2,6 +2,51 @@ import {precisionCursor} from '/precision-cursor.mjs';
 import {sectionDragFraction} from '/section-plane.mjs';
 import {singleModes,featureValue,angleValue} from '/advanced-measurements.mjs';
 import {chooseSnap,measurement,parallelPlaneGap,parallelEdgeGap} from '/selection.mjs';
+import {stepPreviewTopology,meshSurfaceTopology} from '/step-preview-topology.mjs';
+
+function ensurePartTopology(part){
+ if(!part||part._topologyReady)return;
+ const posAttr=part.geometry?.attributes?.position;
+ const idxAttr=part.geometry?.index;
+ if(posAttr&&idxAttr){
+  if(part.topologyDeferred&&part.faces?.length){
+   const topo=stepPreviewTopology(posAttr.array,idxAttr.array,part.faces);
+   if(topo.faces?.length){
+    part.faces=topo.faces;
+    part.edges=topo.edges||[];
+    part.vertices=topo.vertices||[];
+   }
+   part.topologyDeferred=false;
+  }else if(!part.faces?.length){
+   const topo=meshSurfaceTopology(posAttr.array,idxAttr.array);
+   if(topo.faces?.length){
+    part.faces=topo.faces;
+    part.edges=topo.edges||[];
+    part.vertices=topo.vertices||[];
+   }
+  }
+  const triCount=Math.floor(idxAttr.array.length/3);
+  if(part.faces?.length&&triCount>0){
+   const map=new Int32Array(triCount).fill(-1);
+   for(let fi=0;fi<part.faces.length;fi++){
+    const f=part.faces[fi];
+    if(f.triangles){for(let k=0;k<f.triangles.length;k++){const t=f.triangles[k];if(t>=0&&t<triCount)map[t]=fi;}}
+    else if(Number.isInteger(f.first)&&Number.isInteger(f.last)){const end=Math.min(f.last,triCount-1);for(let t=Math.max(0,f.first);t<=end;t++)map[t]=fi;}
+   }
+   part._triToFace=map;
+  }
+ }
+ part._topologyReady=true;
+}
+
+function faceForTriangle(part,faceIndex){
+ if(!part?.faces?.length||!Number.isInteger(faceIndex))return null;
+ if(part._triToFace&&faceIndex>=0&&faceIndex<part._triToFace.length){
+  const idx=part._triToFace[faceIndex];
+  return idx>=0?part.faces[idx]:null;
+ }
+ return part.faces.find(f=>f.triangles?f.triangles.includes(faceIndex):(faceIndex>=f.first&&faceIndex<=f.last))||null;
+}
 
 function meshTriangleFeatures(hit,part,project){
  const positions=part.geometry?.attributes.position;
@@ -24,18 +69,43 @@ export class InspectionInteraction{
   const canvas=scene.canvas;
   const owner=canvas.ownerDocument;
   this.hoverWindow=owner.defaultView;
-  scene.controls.addEventListener('change',()=>{this.version++;});
-  new this.hoverWindow.ResizeObserver(()=>this.version++).observe(canvas);
-  this.hoverWindow.addEventListener('blur',()=>{this.hoverPaused=true;this.clearHover();});
-  this.hoverWindow.addEventListener('focus',()=>{this.hoverPaused=false;});
-  owner.addEventListener('visibilitychange',()=>{if(owner.hidden)this.clearHover();});
-  canvas.addEventListener('webglcontextlost',()=>{this.hoverContextLost=true;this.clearHover();});
-  canvas.addEventListener('webglcontextrestored',()=>{this.hoverContextLost=false;});
-  canvas.addEventListener('pointerdown',event=>this.pointerDown(event),true);
-  canvas.addEventListener('pointermove',event=>this.pointerMove(event),true);
-  canvas.addEventListener('pointerup',event=>this.pointerUp(event),true);
-  canvas.addEventListener('pointercancel',()=>{this.viewportSketch?.cancelPointer();this.viewportSketch?.redraw();const enabled=this.drag?.controlsEnabled;this.down=null;this.drag=null;this.navigation=null;if(enabled!==undefined)scene.controls.enabled=enabled;this.clearHover();this.setCursor();});
-  canvas.addEventListener('pointerleave',()=>{if(!this.drag){this.clearHover();if(!this.navigation)this.setCursor(this.mode);}});
+  this.lifecycle=new AbortController();
+  const listen=(target,type,callback,capture=false)=>target.addEventListener(type,callback,{capture,signal:this.lifecycle.signal});
+  this.cameraChanged=()=>{this.version++;};
+  scene.controls.addEventListener('change',this.cameraChanged);
+  this.resizeObserver=new this.hoverWindow.ResizeObserver(this.cameraChanged);
+  this.resizeObserver.observe(canvas);
+  listen(this.hoverWindow,'blur',()=>{this.hoverPaused=true;this.cancelInteraction();});
+  listen(this.hoverWindow,'focus',()=>{this.hoverPaused=false;});
+  listen(this.hoverWindow,'pagehide',event=>{if(event.persisted){this.hoverPaused=true;this.cancelInteraction();}else this.dispose();});
+  listen(this.hoverWindow,'pageshow',()=>{this.hoverPaused=false;});
+  listen(owner,'visibilitychange',()=>{if(owner.hidden)this.cancelInteraction();});
+  listen(canvas,'webglcontextlost',()=>{this.hoverContextLost=true;this.cancelInteraction();});
+  listen(canvas,'webglcontextrestored',()=>{this.hoverContextLost=false;});
+  listen(canvas,'pointerdown',event=>this.pointerDown(event),true);
+  listen(canvas,'pointermove',event=>this.pointerMove(event),true);
+  listen(canvas,'pointerup',event=>this.pointerUp(event),true);
+  listen(canvas,'pointercancel',()=>this.cancelInteraction());
+  listen(canvas,'lostpointercapture',event=>{
+   if(this.navigationPointer===event.pointerId||this.drag?.pointerId===event.pointerId)this.cancelInteraction();
+   else this.cancelQueuedHover();
+  });
+  listen(canvas,'pointerleave',()=>{if(!this.drag){this.clearHover();if(!this.navigation)this.setCursor(this.mode);}});
+ }
+ cancelInteraction(){
+  this.viewportSketch?.cancelPointer();this.viewportSketch?.redraw();
+  if(this.drag)this.scene.controls.enabled=this.drag.controlsEnabled;
+  this.down=this.drag=this.navigation=this.navigationPointer=null;
+  this.clearHover();this.setCursor();
+ }
+ dispose(){
+  if(this.lifecycle.signal.aborted)return;
+  this.lifecycle.abort();
+  this.cancelQueuedHover();
+  clearTimeout(this.previewTimer);
+  this.probeTicket=(this.probeTicket||0)+1;
+  this.resizeObserver.disconnect?.();
+  this.scene.controls.removeEventListener('change',this.cameraChanged);
  }
  setCursor(kind=this.hover?.kind||this.mode){const cursor=this.navigation==='pan'?'move':this.navigation==='orbit'?precisionCursor('orbit'):this.viewportSketch?.active()?precisionCursor('auto',true):precisionCursor(kind,this.measuring);if(this.scene.canvas.style.cursor!==cursor)this.scene.canvas.style.cursor=cursor;}
  setMode(mode){this.mode=mode;this.clearHover();this.setCursor(mode);}
@@ -56,9 +126,10 @@ export class InspectionInteraction{
   if(this.frame!=null)this.hoverWindow.cancelAnimationFrame(this.frame);
   this.frame=null;
   this.pending=null;
+  this.hoverGeneration=(this.hoverGeneration||0)+1;
  }
  hoverAvailable(){
-  return !this.hoverPaused&&!this.hoverContextLost&&!this.scene.canvas.ownerDocument.hidden&&!this.navigation&&!this.drag;
+  return !this.lifecycle?.signal.aborted&&!this.hoverPaused&&!this.hoverContextLost&&!this.scene.canvas.ownerDocument.hidden&&!this.navigation&&!this.drag;
  }
  pointerDown(event){
   if(event.button===0)this.clearHover();
@@ -71,6 +142,7 @@ export class InspectionInteraction{
    const drag=plane&&plane.beginDrag(x,y);
    if(drag){
     this.drag=drag;
+    drag.pointerId=event.pointerId;
     this.clearHover();
     scene.controls.enabled=false;
     scene.canvas.style.cursor=plane.depthDrag?'ns-resize':'move';
@@ -97,19 +169,22 @@ export class InspectionInteraction{
    event.preventDefault();
    return;
   }
-  if(event.buttons||!this.hoverAvailable())return;
-  const plane=this.scene._sectionPlane;
-  if(plane?.hitTest(x,y)){
-   this.clearHover();
-   this.scene.canvas.style.cursor=plane.depthDrag?'ns-resize':'move';
-   return;
-  }
+  if(event.buttons||!this.hoverAvailable()){this.cancelQueuedHover();return;}
   this.pending=[x,y];
-  if(this.frame===null)this.frame=this.hoverWindow.requestAnimationFrame(()=>{
+  if(this.frame!==null)return;
+  const generation=this.hoverGeneration;
+  this.frame=this.hoverWindow.requestAnimationFrame(()=>{
+   if(generation!==this.hoverGeneration)return;
    this.frame=null;
    const cursor=this.pending;
    this.pending=null;
    if(!cursor||!this.hoverAvailable())return;
+   const plane=this.scene._sectionPlane;
+   if(plane?.hitTest(...cursor)){
+    this.clearHover();
+    this.scene.canvas.style.cursor=plane.depthDrag?'ns-resize':'move';
+    return;
+   }
    const sketch=this.viewportSketch?.highlight(cursor);
    this.hover=sketch?null:this.snapAt(...cursor);
    this.callbacks.onCurveHover?.(sketch||this.hover||this.measuring?null:cursor);
@@ -133,13 +208,25 @@ export class InspectionInteraction{
   }
   if(this.navigation&&event.pointerId===this.navigationPointer){
    this.navigation=null;
+   this.navigationPointer=null;
    this.setCursor();
   }
   const down=this.down;
   this.down=null;
   if(event.button!==0||!down||Math.hypot(x-down.x,y-down.y)>4)return;
   this.cancelQueuedHover();
-  const snap=this.snapAt(x,y);
+  let snap=null;
+  const sameSpot=this._lastPick&&Math.hypot(x-this._lastPick.x,y-this._lastPick.y)<=6;
+  if(!this.measuring&&typeof this.scene.pickAll==='function'&&(event.altKey||(sameSpot&&this.scene.selected))){
+   const hits=this.scene.pickAll(x,y);
+   if(hits.length>1){
+    const curIdx=hits.findIndex(h=>this.scene.partForMesh(h.object)===this.scene.selected);
+    const nextHit=hits[(curIdx+1)%hits.length];
+    snap=this.snapHit(nextHit,[x,y]);
+   }
+  }
+  if(!snap)snap=this.snapAt(x,y);
+  this._lastPick={x,y};
   this.hover=snap;
   this.setCursor();
   if(this.measuring&&snap)this.addAnchor(snap);
@@ -167,10 +254,11 @@ export class InspectionInteraction{
  }
  snapHit(hit,cursor){
   if(!hit)return null;
-  const scene=this.scene,part=scene.parts.find(p=>p.mesh===hit.object);
+  const scene=this.scene,part=scene.partForMesh?scene.partForMesh(hit.object):scene.parts.find(p=>p.mesh===hit.object);
   if(!part)return null;
   const point=scene.sourcePoint(hit.point,part);
-  const nativeFace=part.faces?.find(f=>hit.faceIndex>=f.first&&hit.faceIndex<=f.last);
+  ensurePartTopology(part);
+  const nativeFace=faceForTriangle(part,hit.faceIndex);
   const face=nativeFace||{id:hit.faceIndex,first:hit.faceIndex,last:hit.faceIndex,type:'Mesh triangle',normal:hit.face.normal.toArray()};
   const faceHit={id:face.id,point,normal:face.normal||hit.face.normal.toArray(),face,part};
   if(this.mode==='component')return {...faceHit,id:part.id,kind:'component'};

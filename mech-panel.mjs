@@ -19,7 +19,7 @@ const SOLID_LABELS={
 };
 const SOLID_BOOLEANS=['union','subtract','intersect'];
 export class MechPanel{
- constructor(container,sketchHost,{onLoad,onSelect,onGizmo,sourceJob,sourceMaterials,notice,onSketchChange,onTab,onDrawing}){
+ constructor(container,sketchHost,{onLoad,onSelect,onGizmo,sourceJob,sourceMaterials,notice,onSketchChange,onTab,onDrawing,loadSaved=true}){
   this.callbacks={onLoad,onSelect,onGizmo,sourceJob,sourceMaterials,notice,onSketchChange,onTab,onDrawing};this.undo=[];this.redo=[];this.objects=[];
   this.root=document.createElement('section');this.root.className='mech-panel';
   this.root.innerHTML=`<fieldset><div class="mech-document"><label>Document name<input data-field="name" value="Untitled model" maxlength="120"></label><div class="mech-actions"><button data-action="new">New</button><button data-action="edit-current">Edit current CAD</button></div><label>Saved documents<select data-field="saved"><option value="">Choose a document</option></select></label><div class="mech-actions"><button data-action="open">Open</button><button data-action="download">Save project</button><button data-action="undo" aria-label="Undo modeling edit" title="Undo modeling edit">↶</button><button data-action="redo" aria-label="Redo modeling edit" title="Redo modeling edit">↷</button></div></div>
@@ -64,7 +64,7 @@ export class MechPanel{
   this.root.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>this.tab(button.dataset.tab));
   this.$('feature').onchange=()=>{this.editFeature();this.context();};this.$('target').onchange=()=>this.selectObject(this.$('target').value);
   this.$('sketch-kind').onchange=()=>{this.editor.setKind(this.$('sketch-kind').value);this.syncSketch(this.editor.getProfile());this.context();};this.$('plane').onchange=()=>{this.editor.setPlane(this.$('plane').value);this.syncSketch(this.editor.getProfile());};this.$('solid-kind').onchange=()=>{this.refreshSolidTargets();this.context();};this.$('solid-target').onchange=()=>this.refreshShellFaces();this.$('equation-kind').onchange=()=>this.context();
-  this.tab('sketch');this.context();this.refreshDrawing();this.refreshSaved().catch(()=>{});this.updateButtons();
+  this.tab('sketch');this.context();this.refreshDrawing();if(loadSaved)this.refreshSaved().catch(()=>{});this.updateButtons();
  }
  number(key){const value=Number(this.$(key).value);if(!Number.isFinite(value)||this.$(key).value.trim()==='')throw Error('Enter a finite number for '+key);return value;}
  vector(key){const values=this.$(key).value.split(',').map(Number);if(values.length!==3||values.some(v=>!Number.isFinite(v)))throw Error('Enter three comma-separated numbers for '+key);return values;}
