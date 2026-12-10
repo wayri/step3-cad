@@ -66,6 +66,13 @@ class Step1McpTests(unittest.TestCase):
             with ZipFile(current, 'w') as archive:
                 archive.writestr('manifest.json', json.dumps({**manifest, 'format': 'STEP3'}))
                 archive.writestr('assembly.step', source)
+            multiple = Path(folder) / 'multiple.step3'
+            first_view = {**manifest['view'], 'annotations': [{'kind': 'text', 'text': 'Check the edge'}]}
+            second_view = {**manifest['view'], 'name': 'Opposite face'}
+            with ZipFile(multiple, 'w') as archive:
+                gallery = {**manifest['view'], 'review': {'views': [first_view, second_view]}}
+                archive.writestr('manifest.json', json.dumps({**manifest, 'format': 'STEP3', 'view': gallery}))
+                archive.writestr('assembly.step', source)
             requests = [
                 (1, 'initialize', {'protocolVersion': '2025-11-25'}),
                 (None, 'notifications/initialized', {}),
@@ -94,14 +101,28 @@ class Step1McpTests(unittest.TestCase):
             self.assertEqual(report['format'], 'STEP1')
             self.assertEqual(new_report['source'], report['source'])
             unified = self.webview({
+                'reviews': {'operation': 'project.reviews', 'args': {'alias': 'current'}},
+                'past_end': {'operation': 'project.reviews', 'args': {'alias': 'current', 'offset': 1}},
+                'gallery': {'operation': 'project.reviews', 'args': {'alias': 'gallery', 'limit': 1}},
+                'gallery_next': {'operation': 'project.reviews', 'args': {'alias': 'gallery', 'offset': 1}},
+                'gallery_detail': {'operation': 'project.review', 'args': {'alias': 'gallery', 'index': 0, 'includeMarkup': True}},
                 'review': {'operation': 'project.review', 'args': {'alias': 'current', 'index': 0}},
                 'absent_review': {'operation': 'project.review', 'args': {'alias': 'current', 'index': 1}},
                 'legacy': {'operation': 'project.inspect', 'args': {'alias': 'fixture'}},
                 'current': {'operation': 'project.inspect', 'args': {'alias': 'current'}},
                 'unshared': {'operation': 'project.inspect', 'args': {'alias': 'tampered'}},
                 'path': {'operation': 'project.inspect', 'args': {'alias': '../tampered.step1'}},
-            }, '--project', f'fixture={project}', '--project', f'current={current}')
+            }, '--project', f'fixture={project}', '--project', f'current={current}', '--project', f'gallery={multiple}')
             self.assertEqual(unified['review']['structuredContent']['section']['axis'], 'y')
+            self.assertEqual(unified['reviews']['structuredContent']['items'], [
+                {'index': 0, 'name': new_report['view']['name'], 'annotationCount': 0}])
+            self.assertEqual(unified['past_end']['structuredContent']['items'], [])
+            gallery = unified['gallery']['structuredContent']
+            self.assertEqual(gallery['nextOffset'], 1)
+            self.assertEqual(gallery['items'][0]['annotationCount'], 1)
+            self.assertEqual(unified['gallery_next']['structuredContent']['items'], [
+                {'index': 1, 'name': 'Opposite face', 'annotationCount': 0}])
+            self.assertEqual(unified['gallery_detail']['structuredContent']['annotations'], first_view['annotations'])
             self.assertNotIn('annotations', unified['review']['structuredContent'])
             self.assertTrue(unified['absent_review']['isError'])
             self.assertEqual(unified['legacy']['structuredContent'], report)
@@ -130,6 +151,7 @@ class Step1McpTests(unittest.TestCase):
         self.assertIsNone(second['nextOffset'])
         self.assertEqual([item['name'] for item in first['items'] + second['items']], [
             'catalog.list', 'catalog.describe', 'scope.list', 'project.inspect', 'project.review', 'document.inspect', 'job.status', 'job.gap', 'job.faces',
+            'project.reviews', 'job.parts',
         ])
         self.assertNotIn('inputSchema', second['items'][-1])
         described = results['schema']['structuredContent']
@@ -183,6 +205,8 @@ class Step1McpTests(unittest.TestCase):
                         'hidden_document': {'operation': 'document.inspect', 'args': {'id': hidden_id}},
                         'status': {'operation': 'job.status', 'args': {'id': job_id}},
                         'faces': {'operation': 'job.faces', 'args': {'id': job_id, 'part': 0, 'limit': 1}},
+                        'parts': {'operation': 'job.parts', 'args': {'id': job_id, 'limit': 1}},
+                        'hidden_parts': {'operation': 'job.parts', 'args': {'id': other_job_id}},
                         'gap': {'operation': 'job.gap', 'args': {'id': job_id}},
                         'mesh_gap': {'operation': 'job.gap', 'args': {'id': mesh_id}},
                         'hidden_job': {'operation': 'job.gap', 'args': {'id': other_job_id}},
@@ -195,7 +219,9 @@ class Step1McpTests(unittest.TestCase):
         for key in ('document', 'status', 'faces', 'gap', 'mesh_gap'):
             self.assertFalse(results[key].get('isError'), results[key])
         self.assertEqual(seen, [f'/api/mech/documents/{document_id}', f'/api/jobs/{job_id}',
-                                f'/api/jobs/{job_id}', f'/api/jobs/{job_id}/gap', f'/api/jobs/{mesh_id}/gap'])
+                                f'/api/jobs/{job_id}', f'/api/jobs/{job_id}', f'/api/jobs/{job_id}/gap', f'/api/jobs/{mesh_id}/gap'])
+        parts = results['parts']['structuredContent']
+        self.assertEqual((parts['total'], parts['nextOffset'], parts['items'][0]['faces']), (2, 1, 2))
         faces = results['faces']['structuredContent']
         self.assertEqual(faces['items'], [{'id': 0, 'type': 'Plane', 'areaMm2': 25, 'planar': True, 'edges': 4}])
         self.assertEqual(faces['nextOffset'], 1)
@@ -210,7 +236,7 @@ class Step1McpTests(unittest.TestCase):
         self.assertEqual(results['gap']['structuredContent'], {**gap, 'id': job_id, 'units': 'mm', 'witnessFrame': 'job-local'})
         self.assertEqual(results['mesh_gap']['structuredContent']['state'], 'unavailable')
         self.assertEqual(results['schema']['structuredContent']['capability']['availability'], 'configured')
-        for key in ('hidden_document', 'hidden_job', 'route'):
+        for key in ('hidden_document', 'hidden_job', 'hidden_parts', 'route'):
             self.assertTrue(results[key]['isError'], key)
 
 

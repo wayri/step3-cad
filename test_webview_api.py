@@ -117,6 +117,9 @@ class WebViewApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(value['result']['view']['name'], 'Connector fit')
         self.assertNotIn(str(ROOT), json.dumps(value))
+        status, value = request({'operation': 'project.reviews', 'args': {'alias': 'fixture'}})
+        self.assertEqual(status, 200)
+        self.assertEqual(value['result']['items'], [{'index': 0, 'name': 'Connector fit', 'annotationCount': 0}])
         invalid_payloads = ({'operation': 'project.inspect', 'args': {'alias': 'absent'}},
                             {'operation': 'project.inspect', 'args': {'alias': 'large'}},
                             {'operation': 'project.inspect', 'args': {'path': 'fixture.step3'}},

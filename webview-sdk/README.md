@@ -57,3 +57,12 @@ document.querySelector("#cad-file").addEventListener("change", async (event) => 
 ```
 
 `open` accepts a selected browser `File`. `section` accepts `enabled`, an optional `x`, `y` or `z` axis, an optional `fraction` between zero and one, and an optional `flip` flag. `describe` reports whether the viewer is empty or displays a drawing or model. Model descriptions include display mesh counts and section state. On success, `open`, `fit` and `section` return the updated description. `timeoutMs` applies separately to readiness and to each command and defaults to 30 seconds. A timeout stops waiting for the reply. Call `destroy()` when removing the embed to reject pending calls and clear listeners. The embed sends and accepts messages only for the configured viewer origin and its own frame. It uses no API bearer token.
+
+For a loaded 3D model, use `components()` and `faces({part})` to find
+references. Both take optional `offset` and `limit` (1–20) and return
+`nextOffset`, or null when you reach the end. Use `select({part, face})`
+to highlight a face on a visible part, or `select({part: null})` to clear
+the selection. `watch(listener)` streams changes to the camera, section
+and selection. `snapshot(maxSide)` returns a PNG with matching view state.
+`extractFace({part, face})` returns a DXF Blob and editable planar profile
+based on the display mesh. Re-enumerate IDs after opening a different model.

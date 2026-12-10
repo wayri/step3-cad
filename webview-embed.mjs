@@ -1,8 +1,10 @@
 const protocol = 'step3c-webview/1';
 const ownKeys = (value, allowed) => value && Object.getPrototypeOf(value) === Object.prototype &&
  Object.keys(value).every(key => allowed.includes(key));
+const validId = value => Number.isSafeInteger(value) && value >= 0;
+const validPage = ({offset = 0, limit = 10}) => validId(offset) && Number.isInteger(limit) && limit >= 1 && limit <= 20;
 
-export function connectWebView({owner, open, describe, fit, section, state, snapshot, extractFace}) {
+export function connectWebView({owner, open, describe, fit, section, state, snapshot, extractFace, components, faces, select}) {
  if (!owner || window.parent === window) return ()=>{};
  const parent = window.parent;
  let busy = false, streaming = false, last = '', timer, lastSent = 0;
@@ -50,6 +52,19 @@ export function connectWebView({owner, open, describe, fit, section, state, snap
   'face.extract': args=>{
    if(!ownKeys(args,['part','face'])||![args.part,args.face].every(value=>Number.isInteger(value)&&value>=0))throw Error('Pass a nonnegative part ID and face ID.');
    return extractFace(args);
+  },
+  'model.components': args=>{
+   if(!ownKeys(args,['offset','limit'])||!validPage(args))throw Error('Invalid component page.');
+   return components(args);
+  },
+  'model.faces': args=>{
+   if(!ownKeys(args,['part','offset','limit'])||!validId(args.part)||!validPage(args))throw Error('Invalid part ID or face page.');
+   return faces(args);
+  },
+  'view.select': args=>{
+   if(!ownKeys(args,['part','face'])||!(args.part===null||validId(args.part))||
+    (args.face!==undefined&&(!validId(args.part)||!validId(args.face))))throw Error('Invalid selection reference.');
+   return select(args);
   },
   'view.section': args => {
    if (!ownKeys(args, ['enabled', 'axis', 'fraction', 'flip']) || typeof args.enabled !== 'boolean' ||

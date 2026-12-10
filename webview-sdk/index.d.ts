@@ -70,6 +70,17 @@ export interface FaceExtraction {
   dxf: Blob;
 }
 
+export interface PageOptions {
+  offset?: number;
+  limit?: number;
+}
+
+export interface ViewerPage<Item> {
+  items: Item[];
+  total: number;
+  nextOffset: number | null;
+}
+
 export interface MountedViewer {
   ready: Promise<void>;
   open(file: File): Promise<DrawingView | ModelView>;
@@ -78,6 +89,9 @@ export interface MountedViewer {
   watch(listener: (state: LiveViewState) => void): Promise<() => Promise<void>>;
   snapshot(maxSide?: number): Promise<{ image: Blob; width: number; height: number; state: LiveViewState }>;
   extractFace(reference: { part: number; face: number }): Promise<FaceExtraction>;
+  components(page?: PageOptions): Promise<ViewerPage<{ id: number; name: string; visible: boolean; faces: number }>>;
+  faces(reference: PageOptions & { part: number }): Promise<ViewerPage<{ id: number; type: string; planar: boolean }>>;
+  select(reference: { part: number; face?: number } | { part: null }): Promise<LiveViewState>;
   fit(): Promise<DrawingView | ModelView>;
   section(options: SectionOptions): Promise<ModelView>;
   destroy(): void;

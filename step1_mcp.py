@@ -168,6 +168,12 @@ class WebView:
             'job.faces': Operation('Page through face IDs, surface types and areas on one shared native part.',
                                    object_schema({'id': string_schema(LOCAL_ID), 'part': index, **page['properties']}, ('id','part')),
                                    native, self.job_faces),
+            'project.reviews': Operation('Find saved review indexes, names and annotation counts.',
+                                         object_schema({'alias': alias, **page['properties']}, ('alias',)),
+                                         {**archive, 'requires': 'explicitly shared project alias'}, self.project_reviews),
+            'job.parts': Operation('Page through shared native job part IDs and geometry summaries.',
+                                   object_schema({'id': string_schema(LOCAL_ID), **page['properties']}, ('id',)),
+                                   native, self.job_parts),
         }
 
     def availability(self, name):
@@ -228,15 +234,26 @@ class WebView:
             result.update(units='mm', witnessFrame='job-local')
         return result
 
-    def project_review(self, alias, index, includeMarkup=False):
+    def saved_reviews(self, alias):
         report, current = self.handlers.inspect(alias, include_view=True)
-        views = current.get('review', {}).get('views', [current])
+        return report, current.get('review', {}).get('views', [current])
+
+    def project_reviews(self, alias, offset=0, limit=10):
+        report, views = self.saved_reviews(alias)
+        page = self.page(views, offset, limit)
+        page['items'] = [{'index': index, 'name': view.get('name') or 'Inspection view',
+                          'annotationCount': len(view.get('annotations', []))}
+                         for index, view in enumerate(page['items'], start=offset)]
+        return {'sourceSha256': report['source']['sha256'], 'total': len(views), **page}
+
+    def project_review(self, alias, index, includeMarkup=False):
+        report, views = self.saved_reviews(alias)
         if not 0 <= index < len(views):
             raise ValueError('Saved review index is out of range.')
         view = views[index]
         marks = view.get('annotations', [])
         result = {'index': index, 'sourceSha256': report['source']['sha256'], 'units': 'mm',
-                  'name': view['name'], 'decoder': view.get('decoder'), 'camera': view.get('camera'),
+                  'name': view.get('name') or 'Inspection view', 'decoder': view.get('decoder'), 'camera': view.get('camera'),
                   'section': view.get('section'), 'hiddenComponents': len(view.get('hidden', [])),
                   'selected': view.get('selected'), 'annotationCount': len(marks),
                   'labels': [mark['text'] for mark in marks if mark.get('kind') == 'text']}
@@ -244,11 +261,23 @@ class WebView:
             result['annotations'] = marks
         return result
 
-    def job_faces(self, id, part, offset=0, limit=10):
-        status = self.get_job(id)
-        metadata = status.get('metadata')
+    def job_geometry(self, id):
+        metadata = self.get_job(id).get('metadata')
         if not isinstance(metadata, dict):
             raise ValueError('The native job geometry is not ready.')
+        return metadata
+
+    def job_parts(self, id, offset=0, limit=10):
+        metadata = self.job_geometry(id)
+        parts = metadata['meshes']
+        page = self.page(parts, offset, limit)
+        page['items'] = [{'id': part['id'], 'name': part.get('name'), 'faces': len(part.get('faces', [])),
+                          'sizeMm': part.get('stats', {}).get('size')}
+                         for part in page['items']]
+        return {'id': id, 'total': len(parts), 'units': 'mm', 'geometryKind': metadata.get('geometryKind'), **page}
+
+    def job_faces(self, id, part, offset=0, limit=10):
+        metadata = self.job_geometry(id)
         mesh = next((entry for entry in metadata['meshes'] if entry['id'] == part), None)
         if mesh is None:
             raise ValueError('Part ID was not found in this native job.')

@@ -14,6 +14,12 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
+## Current source
+
+- Discover native parts and saved review views without knowing their IDs in advance.
+- Page through a live model's components and faces, select a face in the browser embed,
+  and capture it with the current view.
+
 ## Version 0.2.13
 
 - Export planar faces to DXF, or start a new editable face-profile project.

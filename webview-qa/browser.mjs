@@ -94,7 +94,22 @@ try {
    const fit=await instance.fit();
    const updates=[];
    const stop=await instance.watch(state=>updates.push(state));
-   const face=await instance.extractFace({part:0,face:0});
+   const parts=await instance.components({limit:1});
+   const secondPage=await instance.components({offset:parts.nextOffset,limit:1});
+   const faces=await instance.faces({part:parts.items[0].id});
+   const planar=faces.items.find(face=>face.planar);
+   const reference={part:parts.items[0].id,face:planar.id};
+   const unselectedImage=(await instance.snapshot(384)).image;
+   const selected=await instance.select(reference);
+   const selectedImage=(await instance.snapshot(384)).image;
+   const imageDigest=async image=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await image.arrayBuffer()))).join(',');
+   const selectionChangedImage=await imageDigest(unselectedImage)!==await imageDigest(selectedImage);
+   const face=await instance.extractFace(reference);
+   for(let attempt=0;attempt<50&&!updates.some(update=>update.selection?.face===planar.id);attempt++)await new Promise(resolve=>setTimeout(resolve,25));
+   const selectionStream=updates.some(update=>update.selection?.part===reference.part&&update.selection?.face===reference.face);
+   const cleared=await instance.select({part:null});
+   const invalidPart=await instance.select({part:100000}).then(()=>false,()=>true);
+   const invalidPage=await instance.components({limit:21}).then(()=>false,()=>true);
    const section=await instance.section({enabled:true,axis:'y',fraction:0.4,flip:true});
    for(let attempt=0;attempt<50&&!updates.some(update=>update.document.section?.axis==='y');attempt++)await new Promise(resolve=>setTimeout(resolve,25));
    const streamReflectedSection=updates.some(update=>update.document.section?.axis==='y'&&update.document.section?.enabled);
@@ -118,7 +133,8 @@ try {
    const rejectDrawingSection=await instance.section({enabled:true}).then(()=>false,()=>true);
    instance.destroy();
    const destroyed=!host.querySelector('iframe');
-   return {empty,emptyFit,model,fit,section,streamReflectedSection,stopped,visual,extracted,malformed,retained,unsupported,drawing,fitDrawing,rejectDrawingSection,destroyed};
+   return {empty,emptyFit,model,fit,section,streamReflectedSection,stopped,visual,extracted,malformed,retained,unsupported,drawing,fitDrawing,rejectDrawingSection,destroyed,
+    parts,secondPage,reference,selected,selectionStream,selectionChangedImage,cleared,invalidPart,invalidPage};
   })()`,
  },sessionId);
  if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text);
@@ -126,6 +142,13 @@ try {
  assert.deepEqual(report.empty,{kind:'empty'});
  assert.equal(report.model.components,7);
  assert.equal(report.model.fidelity,'display mesh');
+ assert.equal(report.parts.total,7);
+ assert.equal(report.parts.nextOffset,1);
+ assert.notEqual(report.parts.items[0].id,report.secondPage.items[0].id);
+ assert.equal(report.selected.selection.part,report.reference.part);
+ assert.equal(report.selected.selection.face,report.reference.face);
+ assert.equal(report.cleared.selection,null);
+ assert.ok(report.selectionStream&&report.selectionChangedImage&&report.invalidPart&&report.invalidPage);
  assert.ok(report.model.triangles>0);
  assert.deepEqual(report.fit,report.model);
  assert.deepEqual(report.section.section,{enabled:true,axis:'y',fraction:0.4,flip:true});

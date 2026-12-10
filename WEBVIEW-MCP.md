@@ -8,6 +8,10 @@ The tool takes `operation` and an optional `args` object. Discover options befor
 {"operation":"catalog.list","args":{"limit":5}}
 {"operation":"catalog.describe","args":{"name":"job.gap"}}
 {"operation":"scope.list"}
+{"operation":"project.reviews","args":{"alias":"review"}}
+{"operation":"project.review","args":{"alias":"review","index":0}}
+{"operation":"job.parts","args":{"id":"cccccccccccccccccccccccccccccccc"}}
+{"operation":"job.faces","args":{"id":"cccccccccccccccccccccccccccccccc","part":0}}
 {"operation":"job.gap","args":{"id":"cccccccccccccccccccccccccccccccc"}}
 ```
 
@@ -19,8 +23,10 @@ Catalog and scope pages return `nextOffset`. A capability marked `configured` ha
 | --- | --- | --- |
 | `catalog.list`, `catalog.describe`, `scope.list` | Versioned catalog, on-demand schemas and sharing scope | MCP stdio pagination, discovery, malformed request and unconfigured source checks |
 | `project.inspect` | Shared `.step3` or `.step1` archive, verified embedded STEP digest and saved view summary | MCP stdio reads and compares both archive generations, rejects an unshared alias and path input. Legacy hash rejection shares the same archive handler. |
+| `project.reviews`, `project.review` | List saved review names and annotation counts, then read one view's camera, section, labels and optional markup by its index | HTTP and MCP use the same archive reader and operation catalog |
 | `document.inspect` | Shared mech Step document, recipe counts, revision and linked drawing state | MCP stdio through the viewer's existing local HTTP handler and document store |
 | `job.status` | Shared native job, source format, geometry kind, part and triangle counts, and available display tessellation fields | MCP stdio through the viewer's native job route using seeded job output |
+| `job.parts`, `job.faces` | Page through part IDs and available dimensions, then inspect a part's surface IDs and areas | MCP stdio pagination and denial of unshared job IDs using seeded job output |
 | `job.gap` | Existing static BRep result in millimeters, with job-local witness coordinates, completion flag, work counts and contact tolerance | MCP stdio through the same native gap route as the viewer using complete metadata for a partial sweep and an unavailable mesh result |
 
 The local integration test verifies HTTP route scoping and uses seeded native results. It exercises the transport and response contract. Native computation, browser integration, authored operations, motion exports, and broader format and feature parity have separate acceptance work.

@@ -216,6 +216,9 @@ export function mountViewer(container, { baseUrl, title = "step3c WebView", time
     state: () => call("view.state"),
     snapshot: (maxSide = 1024) => call("view.snapshot", { maxSide }),
     extractFace: ({ part, face }) => call("face.extract", { part, face }),
+    components: (page = {}) => call("model.components", page),
+    faces: (reference) => call("model.faces", reference),
+    select: (reference) => call("view.select", reference),
     async watch(listener) {
       if (typeof listener !== "function") throw new TypeError("watch requires a listener");
       if (stateListener) throw new Error("A view watcher is already active");
