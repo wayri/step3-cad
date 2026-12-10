@@ -2,7 +2,7 @@ import {removalOffsets} from './disassembly-view.mjs';
 import {SectionPlane,SectionHatch} from '/section-plane.mjs';
 import * as THREE from 'three';
 import {OrbitControls} from '/vendor/OrbitControls.js';
-import {studioReflection,validAppearance} from './appearance.mjs';
+import {defaultAppearance,studioReflection,validAppearance} from './appearance.mjs';
 
 function hoverStroke(points,color,width,resolution,clip,order){
  const positions=[],other=[],sides=[],indices=[];
@@ -30,13 +30,14 @@ export class InspectionScene{
   this.canvas=canvas;this.parts=[];this.origin=[0,0,0];this.selected=null;this.sectionAxis='z';this.sectionFraction=.5;this.sectionFlip=false;this.sectionEnabled=false;this.showSectionPlane=true;this.explosion=0;this.edgeVisible=true;
   // Rebasing and a tight orthographic depth interval retain polygon-offset support.
   this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,stencil:true,powerPreference:'high-performance'});
-  this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.renderer.localClippingEnabled=true;
+   this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.renderer.localClippingEnabled=true;
+   this.renderer.outputColorSpace=THREE.SRGBColorSpace;
   this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(-100,100,100,-100,.01,10000);this.camera.up.set(0,0,1);this.camera.position.set(180,-230,180);
   this.controls=this.createViewportControls();
   this.scene.add(new THREE.HemisphereLight(0xe6f2ff,0x455666,2));
   for(const [color,intensity,position] of [[0xffffff,3,[100,-180,300]],[0xabc9e8,1.2,[-150,80,90]]]){const light=new THREE.DirectionalLight(color,intensity);light.position.set(...position);this.scene.add(light);}
   this.root=new THREE.Group();this.overlay=new THREE.Group();this.measurements=new THREE.Group();this.sectionVisual=new THREE.Group();this.featureSelection=new THREE.Group();this.scene.add(this.root,this.overlay,this.measurements,this.sectionVisual,this.featureSelection);
-  this.clip=new THREE.Plane();this.box=new THREE.Box3();this.size=new THREE.Vector3(100,100,100);this.center=new THREE.Vector3();this.radius=100;this.raycaster=new THREE.Raycaster();this.frame=null;
+  this.clip=new THREE.Plane();this.box=new THREE.Box3();this.size=new THREE.Vector3(100,100,100);this.center=new THREE.Vector3();this.radius=100;this.raycaster=new THREE.Raycaster();this.frame=null;this.meshParts=new WeakMap();
   new ResizeObserver(()=>this.resize()).observe(canvas.parentElement);this.resize();
  }
  createViewportControls(){
@@ -60,27 +61,39 @@ export class InspectionScene{
  invalidate(){if(this.sectionEnabled)this._sectionPlane?.sync();for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(o=>{if(o.userData.precisionMarker){o.quaternion.copy(this.camera.quaternion);o.scale.setScalar(this.worldPerPixel());}});if(this.frame!==null)return;this.frame=requestAnimationFrame(()=>{this.frame=null;this.render();});}
  resize(){const rect=this.canvas.parentElement.getBoundingClientRect();if(!rect.width||!rect.height)return;const aspect=rect.width/rect.height,vertical=this.camera.top-this.camera.bottom;this.camera.left=-vertical*aspect/2;this.camera.right=vertical*aspect/2;this.camera.updateProjectionMatrix();this.renderer.setSize(rect.width,rect.height,false);for(const group of [this.overlay,this.measurements,this.featureSelection])group?.traverse(object=>object.material?.uniforms?.resolution?.value.set(rect.width,rect.height));this.invalidate();}
  clear(group){for(const child of [...group.children]){child.traverse(o=>{o.geometry?.dispose();for(const m of [].concat(o.material||[]))m.dispose();});group.remove(child);}}
- reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.origin=origin;this.selected=null;this.hoverKey=null;this.hoveredComponent=null;this.explosion=0;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
- beginImport(origin=[0,0,0]){return {root:new THREE.Group(),parts:[],origin};}
- commitImport(stage){this.reset(stage.origin);this.scene.remove(this.root);this.root=stage.root;this.scene.add(this.root);this.parts=stage.parts;this.finish();}
+ reset(origin=[0,0,0]){this._sectionPlane?.reset();this._sectionHatch?.reset();this.clear(this.featureSelection);this.selectedFeature=null;this.clear(this.root);this.clear(this.overlay);this.clear(this.measurements);this.parts=[];this.meshParts=new WeakMap();this.origin=origin;this.selected=null;this.hoverKey=null;this.hoveredComponent=null;this.explosion=0;this.explodePlan=null;this.disassembly=null;this.sectionEnabled=false;this.sectionVisual.visible=false;}
+ beginImport(origin=[0,0,0]){return {root:new THREE.Group(),parts:[],meshParts:new WeakMap(),origin};}
+ commitImport(stage){this.reset(stage.origin);this.scene.remove(this.root);this.root=stage.root;this.scene.add(this.root);this.parts=stage.parts;this.meshParts=stage.meshParts;this.finish();}
  discardImport(stage){this.clear(stage.root);}
  addPart(meta,positions,index,stage){
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.setIndex(new THREE.BufferAttribute(index,1));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.setIndex(new THREE.BufferAttribute(index,1));
+  const hasCadNormals=meta.normals?.length===positions.length;
+  if(hasCadNormals)geometry.setAttribute('normal',new THREE.BufferAttribute(meta.normals,3));
+  else geometry.computeVertexNormals();
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();
   const list=stage?.parts||this.parts,group=stage?.root||this.root;
   const palette=[0x91b5b9,0xb7c8d6,0x9cb8a5,0xc7ad86,0x9cacc9,0xb6a4ba,0x8dc1b5],color=Array.isArray(meta.color)?new THREE.Color().setRGB(...meta.color):new THREE.Color(palette[list.length%palette.length]);
   // Filled faces are offset away from their explicit topological edge strokes.
-  const material=new THREE.MeshStandardMaterial({color,roughness:.6,metalness:.08,flatShading:meta.stats?.exact===false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1+(list.length%16)/32});
-  const mesh=new THREE.Mesh(geometry,material);group.add(mesh);
+  const vertexColors=meta.colors?.length===positions.length;
+  if(vertexColors)geometry.setAttribute('color',new THREE.BufferAttribute(meta.colors,3));
+  const useFlatShading=meta.flatShading===true||(!hasCadNormals&&meta.stats?.exact===false&&meta.name==='STL mesh');
+  const isOpticalGlass=/(?:sapphire|crystal|glass|lens|window)/i.test(meta.name||'');
+  const material=isOpticalGlass
+   ? new THREE.MeshStandardMaterial({color:0xd8eeff,emissiveIntensity:0,roughness:.06,metalness:.12,transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})
+   : new THREE.MeshStandardMaterial({color:vertexColors?0xffffff:color,vertexColors,emissiveIntensity:0,roughness:.6,metalness:.08,flatShading:useFlatShading,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1+(list.length%16)/32});
+  const mesh=new THREE.Mesh(geometry,material);if(isOpticalGlass)mesh.renderOrder=4;group.add(mesh);
   let edgePositions;
   if(meta.edges?.length){const values=[];for(const edge of meta.edges)for(let j=1;j<edge.points.length;j++)values.push(...edge.points[j-1],...edge.points[j]);edgePositions=new Float32Array(values);}
-  else {const edgeGeometry=new THREE.EdgesGeometry(geometry,25);edgePositions=edgeGeometry.attributes.position.array.slice();edgeGeometry.dispose();}
+  else if(index.length/3<=150000){const edgeGeometry=new THREE.EdgesGeometry(geometry,25);edgePositions=edgeGeometry.attributes.position.array.slice();edgeGeometry.dispose();}
+  else {edgePositions=new Float32Array(0);}
   const lineGeometry=new THREE.BufferGeometry();lineGeometry.setAttribute('position',new THREE.BufferAttribute(edgePositions,3));
-  const lines=new THREE.LineSegments(lineGeometry,new THREE.LineBasicMaterial({color:0x344c58,depthWrite:false,transparent:false}));lines.visible=this.edgeVisible;lines.renderOrder=2;mesh.add(lines);
-  const stats=meta.stats;const part={...meta,cadMaterial:meta.material||null,mesh,geometry,material,lines,color,stats,mid:new THREE.Vector3(...stats.min).add(new THREE.Vector3(...stats.max)).multiplyScalar(.5)};
+  const lines=new THREE.LineSegments(lineGeometry,new THREE.LineBasicMaterial({color:isOpticalGlass?0x9ec5e6:0x344c58,depthWrite:false,transparent:isOpticalGlass,opacity:isOpticalGlass?.22:1}));lines.visible=this.edgeVisible;lines.renderOrder=2;mesh.add(lines);
+  const stats=meta.stats;const part={...meta,cadMaterial:meta.material||null,mesh,geometry,material,lines,color,hasFaceColors:vertexColors,stats,mid:new THREE.Vector3(...stats.min).add(new THREE.Vector3(...stats.max)).multiplyScalar(.5)};
+  (stage?.meshParts??(this.meshParts??=new WeakMap())).set(mesh,part);
   list.push(part);if(!stage)this.invalidate();return part;
  }
  finish(){this.box.setFromObject(this.root);this.box.getCenter(this.center);this.box.getSize(this.size);this.radius=Math.max(this.size.length()/2,1e-4);this.sectionFraction=.5;this.setSection(false);this.fit('iso');}
- updateDepth(){if(!this.parts.length)return;const distance=this.camera.position.distanceTo(this.center),extent=this.radius*(2+this.explosion*3);this.camera.near=Math.max(.00001,distance-extent);this.camera.far=Math.max(this.camera.near+extent*2,distance+extent);this.camera.updateProjectionMatrix();}
+ updateDepth(){if(!this.parts.length)return;const distance=this.camera.position.distanceTo(this.center),travel=this.explosion?this.parts.reduce((max,part)=>Math.max(max,part.mesh.position.length()),0):0,extent=this.radius*2+travel;this.camera.near=Math.max(.00001,distance-extent);this.camera.far=Math.max(this.camera.near+extent*2,distance+extent);this.camera.updateProjectionMatrix();}
  syncOrbitUp(){// Three r171 caches this transform at construction; CAD top/bottom and roll change up.
   if(this.controls._quat&&this.controls._quatInverse){this.controls._quat.setFromUnitVectors(this.camera.up,new THREE.Vector3(0,1,0));this.controls._quatInverse.copy(this.controls._quat).invert();}
  }
@@ -108,35 +121,93 @@ export class InspectionScene{
  project(point){const p=new THREE.Vector3(...point).project(this.camera),rect=this.canvas.getBoundingClientRect();return [(p.x+1)*rect.width/2,(1-p.y)*rect.height/2,1];}
  sourcePoint(point,part){return part.mesh.worldToLocal(point.clone()).toArray();}
  scenePoint(point,part){const local=new THREE.Vector3(...point);return part?part.mesh.localToWorld(local):local;}
- pick(x,y){const rect=this.canvas.getBoundingClientRect();this.raycaster.setFromCamera(new THREE.Vector2(x/rect.width*2-1,1-y/rect.height*2),this.camera);return this.raycaster.intersectObjects(this.parts.filter(p=>p.mesh.visible).map(p=>p.mesh),false).filter(hit=>!this.sectionClips(this.parts.find(p=>p.mesh===hit.object))||this.clip.distanceToPoint(hit.point)>=-1e-7)[0]||null;}
+ partForMesh(mesh){return this.meshParts?.get(mesh)??this.parts.find(part=>part.mesh===mesh);}
+ pick(x,y){
+  const rect=this.canvas.getBoundingClientRect();
+  const raycaster=this.raycaster;
+  raycaster.setFromCamera(new THREE.Vector2(x/rect.width*2-1,1-y/rect.height*2),this.camera);
+  const hits=[];
+  let nearest=null;
+  for(const part of this.parts){
+   const mesh=part.mesh;
+   if(!mesh.visible||!mesh.layers.test(raycaster.layers))continue;
+   mesh.raycast(raycaster,hits);
+   if(hits.length){
+    const clipped=this.sectionClips(part);
+    // Resolve ties in the same mesh and traversal order as Three's stable sort.
+    for(const hit of hits){
+     if(nearest&&nearest.distance<=hit.distance)continue;
+     if(!clipped||this.clip.distanceToPoint(hit.point)>=-1e-7)nearest=hit;
+    }
+    hits.length=0;
+   }
+  }
+  return nearest;
+ }
+ pickAll(x,y){
+  const rect=this.canvas.getBoundingClientRect();
+  const raycaster=this.raycaster;
+  raycaster.setFromCamera(new THREE.Vector2(x/rect.width*2-1,1-y/rect.height*2),this.camera);
+  const hits=[],bestByPart=new Map();
+  for(const part of this.parts){
+   const mesh=part.mesh;
+   if(!mesh.visible||!mesh.layers.test(raycaster.layers))continue;
+   mesh.raycast(raycaster,hits);
+   if(hits.length){
+    const clipped=this.sectionClips(part);
+    let partNearest=null;
+    for(const hit of hits){
+     if(partNearest&&partNearest.distance<=hit.distance)continue;
+     if(!clipped||this.clip.distanceToPoint(hit.point)>=-1e-7)partNearest=hit;
+    }
+    if(partNearest)bestByPart.set(part,partNearest);
+    hits.length=0;
+   }
+  }
+  return [...bestByPart.values()].sort((a,b)=>a.distance-b.distance);
+ }
  visiblePoint(point,part){const world=this.scenePoint(point,part);if(this.sectionClips(part)&&this.clip.distanceToPoint(world)<-1e-6)return false;const screen=this.project(world.toArray()),hit=this.pick(screen[0],screen[1]);return !hit||world.clone().sub(hit.point).dot(this.raycaster.ray.direction)<=Math.max(this.worldPerPixel()*.25,1e-6);}
  setAppearances(changes){
   if(changes.some(([,appearance])=>appearance!==null&&!validAppearance(appearance)))throw Error('Invalid viewport finish.');
   if(changes.some(([,appearance])=>appearance!==null))this.reflection??=studioReflection(THREE,this.renderer);
   for(const [part,appearance] of changes){
    part.appearance=appearance?{...appearance}:null;
-   part.material.roughness=appearance?.roughness??.6;
-   part.material.metalness=appearance?.metalness??.08;
+   part.material.roughness=appearance?.roughness??defaultAppearance.roughness;
+   part.material.metalness=appearance?.metalness??defaultAppearance.metalness;
    const envMap=appearance?this.reflection.texture:null;
    if(part.material.envMap!==envMap){part.material.envMap=envMap;part.material.needsUpdate=true;}
   }
-  this.refreshSelection();
+  this.refreshSelection(changes.map(([part])=>part));
   this.invalidate();
  }
- refreshSelection(){for(const p of this.parts){const selected=!this.selectedFeature&&(p===this.selected||!!(this.selected?.objectId&&p.objectId===this.selected.objectId)),hover=p===this.hoveredComponent||!!(this.hoveredComponent?.objectId&&p.objectId===this.hoveredComponent.objectId);
-  if(p.appearance?.tint)p.material.color.set(p.appearance.tint);
+ setColorEditing(enabled){
+  if(this.colorEditing===enabled)return;
+  this.colorEditing=enabled;this.refreshSelection(this.highlightedParts(this.selected,this.hoveredComponent));this.invalidate();
+ }
+ highlightedParts(...parts){
+  const affected=new Set(parts.filter(Boolean));
+  const ids=new Set([...affected].map(part=>part.objectId).filter(Boolean));
+  if(ids.size)for(const part of this.parts)if(ids.has(part.objectId))affected.add(part);
+  return affected;
+ }
+ refreshSelection(parts=this.parts){for(const p of parts){const selected=!this.selectedFeature&&(p===this.selected||!!(this.selected?.objectId&&p.objectId===this.selected.objectId)),hover=p===this.hoveredComponent||!!(this.hoveredComponent?.objectId&&p.objectId===this.hoveredComponent.objectId);
+  const useFaceColors=p.hasFaceColors===true&&!p.appearance?.tint;
+  if(Boolean(p.material.vertexColors)!==useFaceColors){p.material.vertexColors=useFaceColors;p.material.needsUpdate=true;}
+  if(useFaceColors)p.material.color.setHex(0xffffff);
+  else if(p.appearance?.tint)p.material.color.set(p.appearance.tint);
   else if(p.color)p.material.color.copy(p.color);
   else p.material.color.setHex(0x91b5b9);
-  if(selected&&!p.appearance)p.material.color.setHex(0x288fed);
+  if(selected&&!useFaceColors&&!p.appearance&&!this.colorEditing)p.material.color.setHex(0x288fed);
   p.material.emissive.setHex(hover?0x9b5700:selected?0x123e73:0);
-  p.material.emissiveIntensity=hover ? .55 : selected ? (p.appearance ? .32 : .65) : 0;
-  p.lines.material.color.setHex(hover?0xffb323:selected?0x073966:0x344c58);
+  p.material.emissiveIntensity=this.colorEditing?0:hover ? .55 : selected ? (p.appearance ? .32 : .65) : 0;
+  p.lines.material.color.setHex(hover?0xffb323:selected?(this.colorEditing?0x4ab5ff:0x073966):0x344c58);
  }}
  selectPart(part,feature=null){
+  const previous=this.selected;
   this.selected=part;
   this.selectedFeature=feature;
   this.redrawSelectedFeature();
-  this.refreshSelection();
+  this.refreshSelection(this.highlightedParts(previous,part));
   this.invalidate();
  }
  redrawSelectedFeature(){
@@ -150,14 +221,39 @@ export class InspectionScene{
  setSection(enabled,axis=this.sectionAxis,fraction=this.sectionFraction,flip=this.sectionFlip){this.hoverKey=null;this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;const position=this.sectionController().set(enabled,axis,fraction,flip);this.redrawSelectedFeature();this.invalidate();return position;}
  sectionDragDelta(dx,dy){if(!this.sectionHandle)return 0;const drag=this.sectionController().beginDrag(...this.project(this.sectionHandle.position.toArray()));return drag?(drag.direction[0]**2+drag.direction[1]**2>=16?(dx*drag.direction[0]+dy*drag.direction[1])/(drag.direction[0]**2+drag.direction[1]**2):-dy/180):0;}
  sectionClips(part){return this.sectionEnabled&&(!this._sectionPlane||this._sectionPlane.affects(part));}
- showHover(snap){if(!snap&&!this.hoverKey&&!this.hoveredComponent&&!this.overlay.children.length)return;const key=snap?`${snap.part.id}:${snap.kind}:${snap.id}`:null;if(key&&key===this.hoverKey&&(snap.kind==='component'||this.hoverMarker?.parent===this.overlay)){if(this.hoverMarker)this.hoverMarker.position.copy(this.scenePoint(snap.point,snap.part));this.invalidate();return;}this.hoverKey=key;this.hoveredComponent=snap?.kind==='component'?snap.part:null;this.refreshSelection();this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;if(!snap){this.invalidate();return;}if(snap.kind!=='component')this.hoverMarker=this.drawFeature(snap,this.overlay,0xffb323);
+ showHover(snap){if(!snap&&!this.hoverKey&&!this.hoveredComponent&&!this.overlay.children.length)return;const key=snap?`${snap.part.id}:${snap.kind}:${snap.id}`:null;if(key&&key===this.hoverKey&&(snap.kind==='component'||this.hoverMarker?.parent===this.overlay)){if(this.hoverMarker)this.hoverMarker.position.copy(this.scenePoint(snap.point,snap.part));this.invalidate();return;}this.hoverKey=key;const previous=this.hoveredComponent;this.hoveredComponent=snap?.kind==='component'?snap.part:null;if(previous!==this.hoveredComponent)this.refreshSelection(this.highlightedParts(previous,this.hoveredComponent));this.clear(this.overlay);this.hoverMarker=null;this.hoverHalo=null;if(!snap){this.invalidate();return;}if(snap.kind!=='component')this.hoverMarker=this.drawFeature(snap,this.overlay,0xffb323);
   this.invalidate();
  }
  drawFeature(snap,group,color){
   const part=snap.part,position=this.scenePoint(snap.point,part),clip=this.sectionClips(part)?[this.clip]:[],resolution=[this.canvas.clientWidth,this.canvas.clientHeight];
   const stroke=points=>{const world=points.map(p=>this.scenePoint(p,part).toArray());group.add(hoverStroke(world,0x17202b,7,resolution,clip,70),hoverStroke(world,color,3.5,resolution,clip,71));};
   if(snap.kind==='edge'&&snap.edge)stroke(snap.edge.points);
-  if(snap.kind==='face'&&snap.face){const first=snap.face.first*3,count=(snap.face.last-snap.face.first+1)*3,indices=part.geometry.index.array.subarray(first,first+count),values=new Float32Array(count*3),source=part.geometry.attributes.position;for(let i=0;i<indices.length;i++){const index=indices[i];values[i*3]=source.getX(index);values[i*3+1]=source.getY(index);values[i*3+2]=source.getZ(index);}const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(values,3));const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,clippingPlanes:clip,toneMapped:false}));part.mesh.updateWorldMatrix(true,false);mesh.matrixAutoUpdate=false;mesh.matrix.copy(part.mesh.matrixWorld);mesh.renderOrder=60;group.add(mesh);for(const edge of part.edges||[])if(snap.face.edgeIds?.includes(edge.id))stroke(edge.points);}
+  if(snap.kind==='face'&&snap.face){
+   const source=part.geometry.attributes.position,idxArr=part.geometry.index?.array;
+   let values;
+   if(snap.face.triangles?.length&&idxArr){
+    const tris=snap.face.triangles;values=new Float32Array(tris.length*9);
+    for(let t=0;t<tris.length;t++){
+     const base=tris[t]*3;
+     for(let c=0;c<3;c++){
+      const vi=idxArr[base+c],out=(t*3+c)*3;
+      values[out]=source.getX(vi);values[out+1]=source.getY(vi);values[out+2]=source.getZ(vi);
+     }
+    }
+   }else if(idxArr){
+    const first=snap.face.first*3,count=(snap.face.last-snap.face.first+1)*3,indices=idxArr.subarray(first,first+count);
+    values=new Float32Array(count*3);
+    for(let i=0;i<indices.length;i++){const index=indices[i];values[i*3]=source.getX(index);values[i*3+1]=source.getY(index);values[i*3+2]=source.getZ(index);}
+   }else{
+    const first=snap.face.first*3,count=(snap.face.last-snap.face.first+1)*3;
+    values=new Float32Array(count*3);
+    for(let i=0;i<count;i++){const index=first+i;values[i*3]=source.getX(index);values[i*3+1]=source.getY(index);values[i*3+2]=source.getZ(index);}
+   }
+   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(values,3));
+   const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,clippingPlanes:clip,toneMapped:false}));
+   part.mesh.updateWorldMatrix(true,false);mesh.matrixAutoUpdate=false;mesh.matrix.copy(part.mesh.matrixWorld);mesh.renderOrder=60;group.add(mesh);
+   for(const edge of part.edges||[])if(snap.face.edgeIds?.includes(edge.id))stroke(edge.points);
+  }
   if(snap.kind!=='component'&&(!clip.length||this.clip.distanceToPoint(position)>=-1e-6)){const marker=precisionMarker(snap.kind,color,resolution);marker.position.copy(position);group.add(marker);return marker;}return null;
  }
  worldPerPixel(){return (this.camera.top-this.camera.bottom)/this.camera.zoom/this.canvas.clientHeight;}

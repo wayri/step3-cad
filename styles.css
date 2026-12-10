@@ -207,6 +207,9 @@ body > main { height:calc(100dvh - var(--ribbon-title) - var(--ribbon-commands) 
 #file-edit-tools { flex:none; }
 .file-edit-active :is(#mech-mode,#material-toggle) { display:none; }
 @media(max-width:600px) { #edit-open-file span { display:none; } }
+.component-color-fields { display:grid;grid-template-columns:44px minmax(0,1fr);align-items:stretch;gap:8px; }
+.component-color-fields input[type=color] { width:100%;height:35px;padding:3px;cursor:pointer; }
+.component-color-fields #color-hex { width:100%;min-width:0;font-family:ui-monospace,monospace; }
 @media(max-width:700px) { .document-mode { display:none; } }
 @media(max-width:600px) { .command-row .labeled-tool span { display:none; } }
 .drawing-navigation-help,.drawing-active .navigation-help:not(.drawing-navigation-help) { display:none; }
@@ -237,6 +240,10 @@ body > main { height:calc(100dvh - var(--ribbon-title) - var(--ribbon-commands) 
 body.light { --geometry-hover:#a74a00; }
 .drawing-hover-label { position:absolute;top:8px;right:12px;pointer-events:none;padding:4px 7px;
  background:var(--chrome);color:var(--ink);border:1px solid var(--line);border-radius:4px;font-size:11px; }
+.cad-edit-ribbon{display:inline-flex;align-items:center;gap:4px;padding:0 10px 0 4px;border-right:1px solid var(--line);height:32px;flex-shrink:0}
+.cad-edit-ribbon .labeled-tool{height:28px;padding:0 8px;gap:5px;font-size:11px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);background:color-mix(in srgb,var(--raised) 70%,transparent)}
+.cad-edit-ribbon .labeled-tool:hover{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+.cad-ribbon-sep{width:1px;height:18px;background:var(--line);margin:0 4px;flex-shrink:0}
 #drawing-annotation-toolbar { position:absolute;z-index:2;top:8px;left:12px;display:flex;align-items:center;
  flex-wrap:wrap;gap:5px;max-width:calc(100% - 24px);padding:5px;background:var(--chrome);
  border:1px solid var(--line);border-radius:7px;box-shadow:var(--shadow); }
@@ -318,3 +325,24 @@ body.light { --geometry-hover:#a74a00; }
 .brand-suffix > span,.start-symbol .brand-letter-c { display:inline-flex; align-items:center; color:var(--accent); }
 .brand-suffix svg.icon { width:13px; height:15px; }
 .start-symbol .brand-letter-c svg.icon { width:30px; height:34px; }
+
+.webview-embed :is(#mech-mode,#ecad-mode,#gap-toggle,#explode-toggle,#render-toggle,#export-pdf,
+                   [data-sample="gearbox-native"],[data-sample="ecad-enclosure"]) { display:none; }
+.mesh-explode .native-explode-controls { display:none; }
+.file-edit-active #quick-color { display:none; }
+.new-project-fields { display:grid; gap:8px; }
+.new-project-fields input,#sheet-metal-dialog input {
+ border:1px solid var(--line); border-radius:5px; background:var(--raised); color:var(--ink);
+ padding:6px; font:inherit;
+}
+#sheet-metal-dialog input { width:8rem; max-width:100%; }
+#sheet-metal-dialog [data-previews] { color:var(--accent); }
+#sheet-metal-dialog [data-previews] svg { display:block; background:var(--bg); margin-bottom:8px; border-radius:5px; }
+#sheet-metal-dialog button { padding:6px 9px; }
+#print-panel .control-group + .control-group { margin-top:12px; }
+@media(max-width:1000px) {
+ .fabrication-tools .labeled-tool span { display:none; }
+}
+@media(max-width:640px) {
+ #new-workspace span { display:none; }
+}

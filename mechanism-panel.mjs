@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {icon} from './ui-icons.mjs';
 import {MechanismPose,jointTravel,mechanismExample} from './mechanism.mjs';
+import {captureMotionGif} from './motion-gif.mjs';
 
 export class MechanismPanel{
  constructor(host,viewport,scene,model,{onPose,onPick,allowMeshEdges=false}){
@@ -31,11 +32,23 @@ export class MechanismPanel{
    </details>
    <div class="mech-actions"><button class="mech-primary" data-motion="save">Add joint</button><button data-motion="remove">Remove</button></div>
    <p class="hint" data-motion="status" role="status"></p>
+   <details data-motion="gif-settings" hidden>
+    <summary>Motion GIF</summary>
+    <div class="mech-grid">
+     <label>Start position <span data-motion="gif-start-unit"></span><input data-motion="gif-from" type="number" step="any"></label>
+     <label>End position <span data-motion="gif-end-unit"></span><input data-motion="gif-to" type="number" step="any"></label>
+     <label>Duration (s)<input data-motion="gif-seconds" type="number" min="1" max="8" step=".1" value="3"></label>
+     <label>Long edge (px)<input data-motion="gif-size" type="number" min="160" max="720" step="1" value="480"></label>
+    </div>
+    <label>Playback<select data-motion="gif-loop"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
+    <div class="mech-actions"><button data-motion="gif-export">Export GIF</button></div>
+   </details>
    <div class="motion-drive" data-motion="drive" role="group" aria-label="Motion playback" hidden>
     <button data-motion="play" aria-pressed="false" aria-label="Play joint" title="Play joint"></button>
     <label for="motion-position">Joint position</label><input id="motion-position" data-motion="position" type="range" step="any">
     <output data-motion="value" for="motion-position"></output>
     <button data-motion="reset" aria-label="Reset pose" title="Reset pose"></button>
+    <button data-motion="gif" aria-label="Motion GIF settings" title="Motion GIF settings" aria-expanded="false"></button>
    </div>
    <p class="hint">Drive a hinge or slider with its viewport handle, position slider or playback. Motion previews return to the authored pose when you leave Motion.</p>`;
   this.driveBar=host.querySelector('[data-motion=drive]');
@@ -65,6 +78,15 @@ export class MechanismPanel{
   }
   button('play','play',()=>this.frame==null?this.play():this.pause());
   button('reset','refresh',()=>this.reset());
+  button('gif','image',()=>{
+   if(this.capture){this.capture.abort();return;}
+   if(this.model.busy)return;
+   const settings=this.field('gif-settings');
+   settings.open=!settings.open;
+   if(settings.open)settings.scrollIntoView({block:'nearest'});
+  });
+  button('gif-export','export',()=>this.exportGif());
+  this.field('gif-settings').ontoggle=()=>this.field('gif').setAttribute('aria-expanded',String(this.field('gif-settings').open));
   this.field('kind').onchange=()=>this.units();
   this.field('joint').onchange=()=>this.edit();
   this.field('datum').onchange=()=>this.editDatum();
@@ -83,7 +105,7 @@ export class MechanismPanel{
   this.grip=this.guide.querySelector('button');
   this.grip.append(icon('move'));
   this.grip.onpointerdown=event=>{
-   if(event.button!==0||this.model.busy||this.pickMode)return;
+   if(event.button!==0||this.model.busy||this.pickMode||this.capture)return;
    this.pause();
    const frame=this.pose?.frame(this.activeId);
    if(!frame)return;
@@ -136,6 +158,7 @@ export class MechanismPanel{
   this.showDrive();
  }
  detach(){
+  this.capture?.abort();
   this.pause();
   this.cancelPick();
   if(this.drag&&this.grip.hasPointerCapture(this.drag.id))this.grip.releasePointerCapture(this.drag.id);
@@ -147,10 +170,16 @@ export class MechanismPanel{
   this.pose=null;
   this.guide.hidden=true;
   this.driveBar.hidden=true;
+  this.field('gif-settings').hidden=true;
  }
  edit(){
+  this.capture?.abort();
   this.pause();
   this.cancelPick();
+  if(this.activeId!==this.field('joint').value){
+   this.field('gif-from').value='';
+   this.field('gif-to').value='';
+  }
   this.activeId=this.field('joint').value;
   const joint=this.joints.find(item=>item.id===this.activeId);
   this.field('kind').value=joint?.kind||'revolute';
@@ -199,6 +228,7 @@ export class MechanismPanel{
   for(const key of ['min','max','start-stop','end-stop'])this.field(key+'-unit').textContent='('+unit+')';
  }
  pick(key){
+  if(this.capture)return;
   if(this.pickMode===key){this.cancelPick();return;}
   this.reset();
   this.cancelPick();
@@ -245,6 +275,7 @@ export class MechanismPanel{
   return text.map(Number);
  }
  async writeDatum(remove=false){
+  if(this.capture)return;
   await this.model.run(async()=>{
    if(!this.model.document)throw Error('Create or open a mech Step document first.');
    this.cancelPick();
@@ -269,6 +300,7 @@ export class MechanismPanel{
   });
  }
  async write(remove=false){
+  if(this.capture)return;
   await this.model.run(async()=>{
    if(!this.model.document)throw Error('Create or open a mech Step document first.');
    this.cancelPick();
@@ -296,6 +328,7 @@ export class MechanismPanel{
  showDrive(){
   const joint=this.pose?.joints.get(this.activeId);
   this.driveBar.hidden=!joint||!!this.pickMode;
+  this.field('gif-settings').hidden=this.driveBar.hidden;
   this.guide.hidden=!this.pose||!!this.pickMode||(!joint&&!this.displayedReference());
   this.grip.hidden=!joint;
   if(joint){
@@ -303,6 +336,10 @@ export class MechanismPanel{
    const [start,end]=jointTravel(joint);
    range.min=start;
    range.max=end;
+   this.field('gif-from').placeholder=String(start);
+   this.field('gif-to').placeholder=String(end);
+   const unit=joint.kind==='revolute'?'(°)':'(mm)';
+   for(const key of ['gif-start-unit','gif-end-unit'])this.field(key).textContent=unit;
    this.showValue(joint);
   }
   this.scene.invalidate();
@@ -316,6 +353,7 @@ export class MechanismPanel{
   output.textContent=value+(joint.kind==='revolute'?'°':' mm')+(atStop?' · Stop':'');
  }
  drive(value){
+  if(this.capture)return;
   const joint=this.pose?.joints.get(this.activeId);
   if(!joint)return;
   this.pose.set(this.activeId,value);
@@ -323,6 +361,7 @@ export class MechanismPanel{
   this.onPose();
  }
  reset(){
+  if(this.capture)return;
   this.pause();
   if(!this.pose)return;
   for(const joint of this.pose.joints.values())joint.value=0;
@@ -333,7 +372,7 @@ export class MechanismPanel{
  }
  play(){
   const joint=this.pose?.joints.get(this.activeId);
-  if(!joint||this.pickMode||this.model.busy)return;
+  if(!joint||this.pickMode||this.model.busy||this.capture)return;
   const button=this.field('play');
   button.setAttribute('aria-pressed','true');
   button.setAttribute('aria-label','Pause joint');
@@ -358,6 +397,56 @@ export class MechanismPanel{
   button.setAttribute('aria-label','Play joint');
   button.title='Play joint';
   button.replaceChildren(icon('play'));
+ }
+ gifControls(running){
+  for(const key of ['play','position','reset','gif-export'])this.field(key).disabled=running;
+  this.grip.disabled=running;
+  const button=this.field('gif'),label=running?'Cancel GIF export':'Motion GIF settings';
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  button.replaceChildren(icon(running?'stop':'image'));
+ }
+ async exportGif(){
+  const pose=this.pose,jointId=this.activeId,joint=pose?.joints.get(jointId);
+  if(!joint||this.capture||this.model.busy||this.pickMode||this.drag)return;
+  this.pause();
+  const controller=new AbortController(),status=this.field('status');
+  const abort=()=>controller.abort();
+  const onVisibility=()=>{if(document.hidden)abort();};
+  const fieldValue=key=>{
+   const input=this.field(key);
+   return input.validity.badInput?NaN:input.value===''?undefined:input.valueAsNumber;
+  };
+  this.capture=controller;
+  this.gifControls(true);
+  status.textContent='Capturing GIF frames…';
+  document.addEventListener('visibilitychange',onVisibility);
+  this.scene.canvas.addEventListener('webglcontextlost',abort);
+  try{
+   const {blob,study}=await captureMotionGif({
+    scene:this.scene,pose,jointId,native:!this.allowMeshEdges,
+    settings:{from:fieldValue('gif-from'),to:fieldValue('gif-to'),
+     seconds:this.field('gif-seconds').valueAsNumber,longEdge:this.field('gif-size').valueAsNumber,
+     loop:this.field('gif-loop').value==='loop'},
+    onPose:this.onPose,signal:controller.signal,isCurrent:()=>this.pose===pose,
+    onProgress:(frame,total)=>{status.textContent=`Capturing GIF frame ${frame} of ${total}…`;},
+   });
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement('a');
+   link.href=url;
+   link.download='step3-motion.gif';
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+   link.click();
+   status.textContent=`GIF downloaded · ${study.positions.length} frames`;
+  }catch(error){
+   status.textContent=controller.signal.aborted?'GIF export canceled.':error.message;
+  }finally{
+   document.removeEventListener('visibilitychange',onVisibility);
+   this.scene.canvas.removeEventListener('webglcontextlost',abort);
+   this.capture=null;
+   this.gifControls(false);
+   this.showDrive();
+  }
  }
  screenAxis({center,axis}){
   const length=this.scene.worldPerPixel()*50;

@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdtemp,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {createClient} from '../webview-sdk/index.js';
+
+const profile = await mkdtemp(join(import.meta.dirname, 'profile-'));
+const token = randomBytes(32).toString('base64url');
+const env = {...process.env, TEMP:profile, TMP:profile, APPDATA:profile, LOCALAPPDATA:profile};
+const host = spawn(process.env.WEBVIEW_QA_PYTHON ?? 'python', ['-B', join(import.meta.dirname, 'test_host.py')], {
+ env:{...env,STEP3C_WEBVIEW_TOKEN:token}, stdio:['ignore','pipe','inherit'],
+});
+let chrome, socket;
+try {
+ const addresses = await Promise.race([
+  once(host.stdout, 'data').then(([data]) => data.toString().trim().split(' ')),
+  once(host, 'exit').then(code => {throw Error('Test host exited: '+code);}),
+ ]);
+ const [site, viewer] = addresses;
+ const client=createClient({baseUrl:viewer,token});
+ const catalog=await client.call('catalog.list',{limit:2});
+ assert.deepEqual(catalog.items.map(item=>item.name),['catalog.list','catalog.describe']);
+ const spec=await client.call('catalog.describe',{name:'project.inspect'});
+ assert.equal(spec.capability.availability,'unconfigured');
+ await assert.rejects(client.call('project.inspect',{alias:'hidden'}),{status:400});
+ const frameURL = origin => viewer+'/webview?parentOrigin='+encodeURIComponent(origin);
+ const normal = await fetch(viewer);
+ assert.match(normal.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+ const allowed = await fetch(frameURL(site));
+ assert.equal(allowed.status, 200);
+ assert.ok(allowed.headers.get('content-security-policy').endsWith('frame-ancestors '+site));
+ assert.equal((await fetch(frameURL('https://other.invalid'))).status, 403);
+ assert.equal((await fetch(frameURL(viewer))).status, 403);
+ assert.equal((await fetch(frameURL(site)+'&parentOrigin='+encodeURIComponent(site))).status, 403);
+
+ chrome = spawn(process.env.WEBVIEW_QA_CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
+  '--headless','--no-first-run','--disable-background-networking','--enable-unsafe-swiftshader','--remote-debugging-port=0',
+  '--user-data-dir='+profile,'--disk-cache-dir='+join(profile,'cache'),'about:blank',
+ ], {env, stdio:'ignore',windowsHide:true});
+ let url;
+ for(let attempt=0;attempt<100;attempt++){
+  try {
+   const [port,path]=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).trim().split(/\r?\n/);
+   url='ws://127.0.0.1:'+port+path;
+   break;
+  } catch {await new Promise(done=>setTimeout(done,100));}
+ }
+ assert.ok(url,'Chrome debug port');
+ socket = new WebSocket(url);
+ await once(socket,'open');
+ let sequence=0;
+ const calls=new Map();
+ const errors=[];
+ socket.addEventListener('message', event=>{
+  const msg=JSON.parse(event.data);
+  if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.exception?.description||msg.params.exceptionDetails.text);
+  calls.get(msg.id)?.(msg);
+ });
+ const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+  const id=++sequence;
+  const timer=setTimeout(()=>{calls.delete(id);reject(Error('Timed out: '+method));},50_000);
+  calls.set(id,msg=>{
+   calls.delete(id);
+   clearTimeout(timer);
+   if(msg.error)reject(Error(method+': '+msg.error.message));else resolve(msg.result);
+  });
+  socket.send(JSON.stringify({id,method,params,sessionId}));
+ });
+ const {targetId}=await call('Target.createTarget',{url:'about:blank'});
+ const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
+ await call('Runtime.enable',{},sessionId);
+ await call('Page.navigate',{url:site},sessionId);
+ let hostReady;
+ for(let attempt=0;attempt<100;attempt++){
+  const status=await call('Runtime.evaluate',{expression:'!!document.querySelector("#host")',returnByValue:true},sessionId).catch(()=>null);
+  if(status?.result.value){hostReady=true;break;}
+  await new Promise(done=>setTimeout(done,100));
+ }
+ assert.ok(hostReady,'Embedding page loaded');
+ const {result,exceptionDetails}=await call('Runtime.evaluate',{
+  awaitPromise:true,returnByValue:true,expression:`(async()=>{
+   if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+   const host=document.querySelector('#host');
+   const {mountViewer}=await import('/sdk.js');
+   const instance=mountViewer(host,{baseUrl:${JSON.stringify(viewer)},timeoutMs:15000});
+   host.querySelector('iframe').style.cssText='width:100%;height:100%;border:0';
+   await instance.ready;
+   const empty=await instance.describe();
+   const emptyFit=await instance.fit().then(()=>false,()=>true);
+   const blob=await (await fetch('/sample.step')).blob();
+   const model=await instance.open(new File([blob],'sample.step'));
+   const fit=await instance.fit();
+   const section=await instance.section({enabled:true,axis:'y',fraction:0.4,flip:true});
+   const malformed=await instance.open(new File(['bad data'],'broken.step')).then(()=>false,()=>true);
+   const retained=await instance.describe();
+   const unsupported=await instance.open(new File(['bad data'],'board.kicad_pcb')).then(()=>false,()=>true);
+   const dxf=await (await fetch('/drawing.dxf')).blob();
+   const drawing=await instance.open(new File([dxf],'drawing.dxf'));
+   const fitDrawing=await instance.fit();
+   const rejectDrawingSection=await instance.section({enabled:true}).then(()=>false,()=>true);
+   instance.destroy();
+   const destroyed=!host.querySelector('iframe');
+   return {empty,emptyFit,model,fit,section,malformed,retained,unsupported,drawing,fitDrawing,rejectDrawingSection,destroyed};
+  })()`,
+ },sessionId);
+ if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text);
+ const report=result.value;
+ assert.deepEqual(report.empty,{kind:'empty'});
+ assert.equal(report.model.components,7);
+ assert.equal(report.model.fidelity,'display mesh');
+ assert.ok(report.model.triangles>0);
+ assert.deepEqual(report.fit,report.model);
+ assert.deepEqual(report.section.section,{enabled:true,axis:'y',fraction:0.4,flip:true});
+ assert.deepEqual(report.retained,report.section);
+ assert.deepEqual(report.drawing,{kind:'drawing',name:'drawing.dxf'});
+ assert.deepEqual(report.fitDrawing,report.drawing);
+ for(const action of ['emptyFit','malformed','unsupported','rejectDrawingSection','destroyed'])assert.ok(report[action],action);
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({chrome:(await call('Browser.getVersion')).product,...report},null,2));
+ await call('Browser.close');
+} finally {
+ socket?.close();
+ chrome?.kill();
+ host.kill();
+}

@@ -10,9 +10,16 @@ export class MechanismPose{
   const origin=new THREE.Vector3(...sourceOrigin);
   this.joints=new Map(joints.map(joint=>{
    const reference=datums.get(joint.reference);
+   const rawAxis=reference?.kind==='axis'?reference.axis:joint.axis;
+   const dir=new THREE.Vector3(...(rawAxis||[0,0,1]));
+   if(dir.lengthSq()<1e-12)dir.set(0,0,1);
    return [joint.id,{
-    ...joint,center:new THREE.Vector3(...(reference?.origin||joint.origin)).sub(origin),
-    direction:new THREE.Vector3(...(reference?.kind==='axis'?reference.axis:joint.axis)).normalize(),value:0,
+    ...joint,
+    center:new THREE.Vector3(...(reference?.origin||joint.origin||[0,0,0])).sub(origin),
+    direction:dir.normalize(),
+    value:Number.isFinite(joint.initialValue)?joint.initialValue:0,
+    slideValue:Number.isFinite(joint.slideValue)?joint.slideValue:0,
+    _coupledState:0,
    }];
   }));
   this.states=parts.filter(part=>this.joints.has(part.objectId)).map(({mesh,objectId})=>({
@@ -20,11 +27,34 @@ export class MechanismPose{
   }));
   this.poses=new Map();
  }
- set(id,value){
+ set(id,value,slideValue){
   const joint=this.joints.get(id);
   if(!joint||!Number.isFinite(value))return;
   joint.value=THREE.MathUtils.clamp(value,...jointTravel(joint));
+  if(slideValue!==undefined&&Number.isFinite(slideValue))joint.slideValue=slideValue;
+  this.syncCouplings(id);
   this.apply();
+ }
+ syncCouplings(driverId){
+  for(const joint of this.joints.values()){
+   if(!joint.coupledTo||joint.coupledTo!==driverId)continue;
+   const master=this.joints.get(driverId);
+   if(!master)continue;
+   const ratio=Number.isFinite(joint.ratio)?joint.ratio:1;
+   const offset=Number.isFinite(joint.offset)?joint.offset:0;
+   const target=master.value*ratio+offset;
+   const backlash=Math.max(0,Number(joint.backlash)||0);
+   let next=target;
+   if(backlash>0){
+    const prev=joint._coupledState??joint.value;
+    const delta=target-prev;
+    if(Math.abs(delta)<=backlash*0.5)next=prev;
+    else next=target-Math.sign(delta)*(backlash*0.5);
+   }
+   joint._coupledState=next;
+   joint.value=THREE.MathUtils.clamp(next,...jointTravel(joint));
+   this.syncCouplings(joint.id);
+  }
  }
  pose(id){
   const existing=this.poses.get(id);
@@ -35,6 +65,17 @@ export class MechanismPose{
   const local=new THREE.Matrix4();
   if(joint.kind==='prismatic'){
    local.makeTranslation(joint.direction.clone().multiplyScalar(joint.value));
+  }else if(joint.kind==='screw'){
+   const pitch=Number.isFinite(joint.pitch)?joint.pitch:4;
+   local.makeRotationAxis(joint.direction,THREE.MathUtils.degToRad(joint.value));
+   const rotOrigin=joint.center.clone().sub(joint.center.clone().applyMatrix4(local));
+   rotOrigin.addScaledVector(joint.direction,(joint.value/360)*pitch);
+   local.setPosition(rotOrigin);
+  }else if(joint.kind==='cylindrical'){
+   local.makeRotationAxis(joint.direction,THREE.MathUtils.degToRad(joint.value));
+   const rotOrigin=joint.center.clone().sub(joint.center.clone().applyMatrix4(local));
+   rotOrigin.addScaledVector(joint.direction,joint.slideValue||0);
+   local.setPosition(rotOrigin);
   }else{
    local.makeRotationAxis(joint.direction,THREE.MathUtils.degToRad(joint.value));
    local.setPosition(joint.center.clone().sub(joint.center.clone().applyMatrix4(local)));

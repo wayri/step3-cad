@@ -28,7 +28,7 @@ export class RenderPanel {
   this.root = create('section', 'render-panel');
   this.root.hidden = true;
   const finish = select('Finish', [
-   ['original', 'Model colors'], ['aluminum', 'Aluminum'], ['plastic', 'Blue plastic'],
+   ['original', 'Viewport appearance'], ['aluminum', 'Aluminum'], ['plastic', 'Blue plastic'],
   ], 'original');
   const size = select('Image size', [
    ['384', '384 px'], ['512', '512 px'], ['768', '768 px'], ['1024', '1024 px'],
@@ -145,6 +145,10 @@ export class RenderPanel {
    await this.request(job, '', {
     resolution: Number(this.inputs.size.value), samples: Number(this.inputs.quality.value),
     finish: this.inputs.finish.value, camera: this.camera(),
+    componentAppearance: this.inputs.finish.value==='original'
+     ? this.scene.parts.filter(part=>part.appearance)
+      .map(({id,appearance:{tint,roughness,metalness}})=>({id,tint,roughness,metalness}))
+     : undefined,
    });
    if (job !== this.jobId()) {
     await this.request(job, '/cancel', {});

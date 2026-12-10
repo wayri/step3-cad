@@ -7,3 +7,4 @@ ecad-projects/
 vendor/
 engine/occt/
 occt-source/
+webview-qa/profile-*/

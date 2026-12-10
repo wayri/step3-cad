@@ -1,6 +1,7 @@
 export function visibleRemovalSteps(result){
  const plan=result?.plan||[];
- const firstUnverified=plan.findIndex(step=>step.status!=='clear');
+ const status=result?.engine==='browser-mesh-preview'&&result.collisionChecked===false?'preview':'clear';
+ const firstUnverified=plan.findIndex(step=>step.status!==status);
  return firstUnverified<0?plan:plan.slice(0,firstUnverified);
 }
 export function removalOffsets(parts,result,fraction){

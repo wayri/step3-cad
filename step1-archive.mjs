@@ -1,5 +1,5 @@
 // Version 1 uses two uncompressed ZIP members so it needs no archive runtime.
-export const MAX_STEP_PROJECT_SOURCE=8*1024*1024;
+export const MAX_STEP_PROJECT_SOURCE=1024*1024*1024;
 const manifestLimit=512*1024, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
 const names=['manifest.json','assembly.step'];
 const changeError=()=>Error('Invalid or unsupported inspection project archive.');
@@ -49,7 +49,7 @@ function equals(a,b){return a.length===b.length&&a.every((byte,i)=>byte===b[i]);
 
 export async function writeStepProject(file,view){
  if(!assemblyName(file.name)||!file.size||file.size>MAX_STEP_PROJECT_SOURCE){
-  throw Error('Save a STEP assembly up to 8 MiB to create a portable project.');
+  throw Error('Save a STEP assembly up to 1 GiB to create a portable project.');
  }
  const source=new Uint8Array(await file.arrayBuffer());
  const manifest=encoder.encode(JSON.stringify({

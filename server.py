@@ -1,7 +1,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from time import monotonic
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 import argparse
 import json
 import re
@@ -10,6 +10,7 @@ from cad_formats import BY_EXTENSION, EXPORT_FORMATS, validate_prefix
 from mech_service import MAX_BUNDLE, MAX_RECIPE, MechService
 from ecad_service import EcadService
 from native_jobs import JobError, JobManager, MAX_FILE_BYTES, MIB, unlinked_path
+from webview_api import add_api_arguments, configure_api
 
 ROOT = Path(__file__).absolute().parent
 ROUTES = {f'/{name}': (ROOT / name, mime) for name, mime in {
@@ -17,12 +18,15 @@ ROUTES = {f'/{name}': (ROOT / name, mime) for name, mime in {
     'styles.css': 'text/css; charset=utf-8', 'geometry.mjs': 'text/javascript; charset=utf-8',
     'worker.js': 'text/javascript; charset=utf-8'}.items()}
 for name in (
-    'units.mjs', 'workspace-search.mjs', 'stl-mesh.mjs', 'scene.mjs', 'selection.mjs', 'interaction.mjs', 'importer.mjs',
-    'navigation-cube.mjs', 'step-preview-topology.mjs', 'advanced-measurements.mjs',
-    'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs',
+    'units.mjs', 'workspace-search.mjs', 'webview-embed.mjs', 'stl-mesh.mjs', 'scene.mjs', 'selection.mjs', 'interaction.mjs', 'importer.mjs',
+    'workspace-history.mjs', 'browser-explode.mjs', 'print-tools.mjs', 'sheet-metal.mjs', 'project-files.mjs',
+    'navigation-cube.mjs', 'advanced-measurements.mjs', 'step-preview-topology.mjs',
+    'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs', 'motion-gif.mjs', 'print-3mf.mjs', 'blender-glb.mjs',
     'mech-panel.mjs', 'mech-sketch.mjs', 'mech-manipulator.mjs', 'mechanism.mjs', 'mechanism-panel.mjs',
     'step1-archive.mjs', 'inspection-view.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
     'section-plane.mjs', 'precision-cursor.mjs', 'ui-icons.mjs', 'explode-planner.mjs', 'disassembly-view.mjs', 'ecad-panel.mjs', 'ecad-workspace.mjs',
+    'kicad-pcb-browser.mjs', 'assembly-studio.mjs', 'sim-engine.mjs', 'chrome-motion.mjs',
+    'cad-design-engine.mjs', 'color-animation.mjs', 'browser-measurements.mjs', 'dfm-analysis.mjs', 'quick-review.mjs', 'watch-generator.mjs',
 ):
     ROUTES[f'/{name}'] = (ROOT / name, 'text/javascript; charset=utf-8')
 ROUTES['/'] = ROUTES['/index.html']
@@ -57,6 +61,7 @@ for name, mime in (('gearbox.step', 'application/step'),
     ROUTES['/fixtures/' + name] = (ROOT / 'fixtures' / name, mime)
 
 CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-src 'self'; frame-ancestors 'none'"
+WORKSPACE_CSP = CSP.replace("connect-src 'self'", "connect-src 'self' https://api.github.com https://raw.githubusercontent.com")
 JOB_ROUTE = re.compile(r'/api/jobs/([0-9a-f]{32})(?:/(gap|mesh/([0-9]{1,5})))?\Z')
 CANCEL_ROUTE = re.compile(r'/api/jobs/([0-9a-f]{32})/cancel\Z')
 DISASSEMBLY_CANCEL_ROUTE = re.compile(r'/api/jobs/([0-9a-f]{32})/disassembly/cancel\Z')
@@ -72,14 +77,41 @@ MECH_ROOT = '/api/mech/documents'
 MECH_ROUTE = re.compile(r'/api/mech/documents/([0-9a-f]{32})(?:/(operations|edge-preview|download|drawing\.pdf))?\Z')
 MEASURE_KINDS = ('area', 'curvature', 'thickness', 'thinness')
 UPLOAD_SECONDS = 300
+WEBVIEW_API = '/api/webview/v1'
+
+
+def webview_origin(value):
+    try:
+        address = urlsplit(value)
+        host = address.hostname or ''
+        port = address.port
+        authority = host + (f':{port}' if port is not None else '')
+        if (value == f'{address.scheme}://{authority}'
+                and re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', host)
+                and port not in (0, 80 if address.scheme == 'http' else 443)
+                and (address.scheme == 'https' or
+                     (address.scheme == 'http' and host in ('localhost', '127.0.0.1')))):
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError('Provide an exact HTTPS origin or an HTTP localhost or 127.0.0.1 origin.')
 
 
 def safe_file(path):
     return unlinked_path(path) and path.is_file()
 
 
+EXT_ORIGIN = re.compile(r'^(?:chrome|moz)-extension://[a-z0-9-]+$')
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 45
+
+    def extension_origin(self):
+        origins = self.headers.get_all('Origin', ())
+        if len(origins) == 1 and EXT_ORIGIN.fullmatch(origins[0]):
+            return origins[0]
+        return None
 
     def headers_allowed(self, require_origin=False):
         hosts = self.headers.get_all('Host', ())
@@ -93,7 +125,22 @@ class Handler(BaseHTTPRequestHandler):
             valid_hosts |= {'localhost', '127.0.0.1'}
         if host not in valid_hosts:
             return False
+        if origins and EXT_ORIGIN.fullmatch(origins[0]):
+            return True
         return origins == ['http://' + host] if origins else not require_origin
+
+    def do_OPTIONS(self):
+        ext = self.extension_origin()
+        if not ext or not self.headers_allowed():
+            self.send_response(403)
+            self.end_headers()
+            return
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', ext)
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-File-Name')
+        self.send_header('Vary', 'Origin')
+        self.end_headers()
 
     def bounded_headers(self):
         lengths = [len(key) + len(value) for key, value in self.headers.items()]
@@ -107,6 +154,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Security-Policy', csp or CSP)
         self.send_header('X-Content-Type-Options', 'nosniff')
+        ext = self.extension_origin()
+        if ext:
+            self.send_header('Access-Control-Allow-Origin', ext)
+            self.send_header('Vary', 'Origin')
+        if code == 401:
+            self.send_header('WWW-Authenticate', 'Bearer')
         if attachment:
             self.send_header('Content-Disposition', f'attachment; filename="{attachment}"')
         self.end_headers()
@@ -133,6 +186,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(suffix)
 
     def get(self, path):
+        if path == '/webview':
+            query = parse_qs(self.path.partition('?')[2], keep_blank_values=True)
+            candidates = query.get('parentOrigin', [])
+            origins = getattr(self.server, 'webview_origins', ())
+            if len(query) != 1 or len(candidates) != 1 or candidates[0] not in origins:
+                raise JobError(403, 'The parent origin is not configured for this WebView.')
+            origin = candidates[0]
+            local_origins = {f'http://{host}:{self.server.server_port}' for host in ('localhost', '127.0.0.1')}
+            if self.server.server_port == 80:
+                local_origins.update(('http://localhost', 'http://127.0.0.1'))
+            if origin in local_origins:
+                raise JobError(403, 'WebView requires a separate parent origin.')
+            self.response_file(*ROUTES['/index.html'], csp=CSP.replace("frame-ancestors 'none'", 'frame-ancestors ' + origin))
+            return
         if path == ECAD_ROOT:
             self.response_json(200, self.server.ecad.list())
             return
@@ -204,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
             entry = ROUTES.get(path)
             if not entry:
                 raise JobError(404, 'Local route not found.')
-            self.response_file(*entry)
+            self.response_file(*entry, csp=WORKSPACE_CSP if path in ('/', '/index.html') else None)
             return
         job = self.server.jobs.get(match[1])
         if match[2] == 'gap':
@@ -454,7 +521,16 @@ class Handler(BaseHTTPRequestHandler):
             )
             if not self.headers_allowed(require_origin=job_post):
                 raise JobError(403, 'Only same-origin loopback requests are allowed.')
-            if self.command == 'POST':
+            if path == WEBVIEW_API:
+                api = getattr(self.server, 'webview_api', None)
+                if api is None:
+                    raise JobError(404, 'WebView API is disabled.')
+                if self.command != 'POST':
+                    raise JobError(405, 'Use POST for WebView API operations.')
+                if '?' in self.path:
+                    raise JobError(400, 'Send WebView arguments in the request body.')
+                self.response_json(200, api.call(self))
+            elif self.command == 'POST':
                 self.post(path)
             else:
                 self.get(path)
@@ -492,16 +568,21 @@ def renderer():
     return render_service
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Serve step1 on loopback only')
+    parser = argparse.ArgumentParser(description='Serve step3 CAD on loopback only')
     parser.add_argument('--port', type=int, default=8769)
     parser.add_argument('--freecad-python', help='Path to a FreeCAD Python executable')
+    parser.add_argument('--webview-origin', type=webview_origin, action='append', default=[],
+                        help='Allow this exact parent origin to embed /webview. Repeat to allow additional origins.')
+    add_api_arguments(parser)
     args = parser.parse_args()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     try:
+        server.webview_origins = frozenset(args.webview_origin)
+        server.webview_api = configure_api(server, args, parser)
         server.jobs = JobManager(executable=args.freecad_python)
         server.mech = MechService(server.jobs)
         server.ecad = EcadService(server.jobs)
-        print(f'step1: http://localhost:{server.server_port}/', flush=True)
+        print(f'step3 CAD: http://localhost:{server.server_port}/', flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

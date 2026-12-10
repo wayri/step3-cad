@@ -31,11 +31,15 @@ def material(name, color, metalness, roughness):
 def component_material(number, metadata, settings):
     finish = settings['finish']
     color = metadata.get('color') or linear_rgb(PALETTE[number % len(PALETTE)])
-    metalness, roughness = .35, .34
+    metalness, roughness = .08, .6
     if finish == 'aluminum':
         color, metalness, roughness = [.67, .71, .75], .95, .29
     elif finish == 'plastic':
         color, metalness, roughness = [.06, .17, .26], 0, .41
+    elif appearance := settings.get('componentAppearance', {}).get(str(number)):
+        if appearance['tint']:
+            color = linear_rgb(int(appearance['tint'][1:], 16))
+        metalness, roughness = appearance['metalness'], appearance['roughness']
     return material(
         f'Component {number + 1}', settings.get('color', color),
         settings.get('metalness', metalness), settings.get('roughness', roughness),
@@ -147,11 +151,11 @@ def main(folder, config, output):
     scene.world = bpy.data.worlds.new('Studio environment')
     scene.world.use_nodes = True
     background = scene.world.node_tree.nodes.get('Background')
-    background.inputs['Color'].default_value = (.42, .49, .63, 1)
+    background.inputs['Color'].default_value = (.49, .49, .49, 1)
     background.inputs['Strength'].default_value = .40
-    area_light('Large key', (-2.5, -3, 4), 470, 3.6, (1, .90, .77))
-    area_light('Soft fill', (3.6, -1, 2), 265, 3.1, (.72, .84, 1))
-    area_light('Rim', (.5, 3, 3.2), 570, 2.8, (1, .97, .9))
+    area_light('Large key', (-2.5, -3, 4), 470, 3.6, (1, 1, 1))
+    area_light('Soft fill', (3.6, -1, 2), 265, 3.1, (1, 1, 1))
+    area_light('Rim', (.5, 3, 3.2), 570, 2.8, (1, 1, 1))
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
     scene.cycles.samples = settings['samples']

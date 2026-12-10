@@ -4,6 +4,13 @@ export const finishes={
  'matte-polymer':{label:'Matte polymer',roughness:.83,metalness:0,tint:null},
  'gloss-painted':{label:'Gloss paint',roughness:.24,metalness:.05,tint:null},
 };
+export const defaultAppearance={roughness:.6,metalness:.08,tint:null};
+
+export function withAppearance(part, fields){
+ const appearance={...defaultAppearance,...part.appearance,...fields};
+ return appearance.tint===null&&appearance.roughness===defaultAppearance.roughness&&
+  appearance.metalness===defaultAppearance.metalness?null:appearance;
+}
 
 const fraction=value=>Number.isFinite(value)&&value>=0&&value<=1;
 export function validAppearance(value){
