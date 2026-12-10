@@ -92,7 +92,23 @@ try {
    const blob=await (await fetch('/sample.step')).blob();
    const model=await instance.open(new File([blob],'sample.step'));
    const fit=await instance.fit();
+   const updates=[];
+   const stop=await instance.watch(state=>updates.push(state));
+   const face=await instance.extractFace({part:0,face:0});
    const section=await instance.section({enabled:true,axis:'y',fraction:0.4,flip:true});
+   for(let attempt=0;attempt<50&&!updates.some(update=>update.document.section?.axis==='y');attempt++)await new Promise(resolve=>setTimeout(resolve,25));
+   const streamReflectedSection=updates.some(update=>update.document.section?.axis==='y'&&update.document.section?.enabled);
+   await stop();
+   const afterStop=updates.length;
+   await instance.section({enabled:true,axis:'z',fraction:0.4,flip:true});
+   await new Promise(resolve=>setTimeout(resolve,180));
+   const stopped=updates.length===afterStop;
+   await instance.section({enabled:true,axis:'y',fraction:0.4,flip:true});
+   const shot=await instance.snapshot(512);
+   const bitmap=await createImageBitmap(shot.image);
+   const visual={type:shot.image.type,width:bitmap.width,height:bitmap.height,bytes:shot.image.size,section:shot.state.document.section};
+   bitmap.close();
+   const extracted={units:face.units,loops:face.project.loops.length,dxf:(await face.dxf.text()).includes('LWPOLYLINE')};
    const malformed=await instance.open(new File(['bad data'],'broken.step')).then(()=>false,()=>true);
    const retained=await instance.describe();
    const unsupported=await instance.open(new File(['bad data'],'board.kicad_pcb')).then(()=>false,()=>true);
@@ -102,7 +118,7 @@ try {
    const rejectDrawingSection=await instance.section({enabled:true}).then(()=>false,()=>true);
    instance.destroy();
    const destroyed=!host.querySelector('iframe');
-   return {empty,emptyFit,model,fit,section,malformed,retained,unsupported,drawing,fitDrawing,rejectDrawingSection,destroyed};
+   return {empty,emptyFit,model,fit,section,streamReflectedSection,stopped,visual,extracted,malformed,retained,unsupported,drawing,fitDrawing,rejectDrawingSection,destroyed};
   })()`,
  },sessionId);
  if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text);
@@ -114,6 +130,12 @@ try {
  assert.deepEqual(report.fit,report.model);
  assert.deepEqual(report.section.section,{enabled:true,axis:'y',fraction:0.4,flip:true});
  assert.deepEqual(report.retained,report.section);
+ assert.ok(report.streamReflectedSection);
+ assert.ok(report.stopped);
+ assert.deepEqual(report.extracted,{units:'mm',loops:1,dxf:true});
+ assert.equal(report.visual.type,'image/png');
+ assert.ok(report.visual.bytes>1000&&report.visual.width===512);
+ assert.deepEqual(report.visual.section,report.section.section);
  assert.deepEqual(report.drawing,{kind:'drawing',name:'drawing.dxf'});
  assert.deepEqual(report.fitDrawing,report.drawing);
  for(const action of ['emptyFit','malformed','unsupported','rejectDrawingSection','destroyed'])assert.ok(report[action],action);

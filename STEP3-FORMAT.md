@@ -20,3 +20,16 @@ The optional `view.annotations` array stores pen strokes, arrows, and labels for
 The optional `view.review` object contains a `views` array of complete inspection views and an `active` zero-based index or `null`. Each saved view has its own camera, visibility, section, appearance, and markup. Gallery entries cannot contain nested galleries. Existing single-view archives open with their original markup and an empty gallery.
 
 Open a STEP assembly, select **Review**, and save each annotated view. Download the interactive `.step3` or save it through the system file picker. **Download visual review** creates a standalone HTML report with embedded annotated renders and text labels. Recipients can open it offline in a browser and print it to PDF. Visual reports are available for other 3D model formats as well. The archive is a snapshot. The viewer derives geometry again from the embedded STEP. Motion projects, editable recipes, drawing sheets, and FreeCAD feature history keep their existing formats for this version. FreeCAD opens the extracted STEP member directly. A FreeCAD add-on for reading the full archive remains separate.
+
+## Editable face profiles
+
+Select **Surface**, click a planar face, and choose **Download face DXF** or
+**New project from face** under Properties. The extraction includes the outer
+contour and holes in face-local millimetres. The native engine retains lines,
+circles and circular arcs in the DXF. Browser boundaries and unsupported native
+curves are approximated from sampled geometry.
+
+**Save profile project** creates an editable .step3-profile.json with the name,
+plane, offset and contours. Reopen it to edit coordinates or extrude again.
+Export generated 3D geometry through the assembly export tools. Profiles with
+holes support extrusion. Revolve currently uses a single contour.

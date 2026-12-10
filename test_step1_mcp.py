@@ -94,11 +94,16 @@ class Step1McpTests(unittest.TestCase):
             self.assertEqual(report['format'], 'STEP1')
             self.assertEqual(new_report['source'], report['source'])
             unified = self.webview({
+                'review': {'operation': 'project.review', 'args': {'alias': 'current', 'index': 0}},
+                'absent_review': {'operation': 'project.review', 'args': {'alias': 'current', 'index': 1}},
                 'legacy': {'operation': 'project.inspect', 'args': {'alias': 'fixture'}},
                 'current': {'operation': 'project.inspect', 'args': {'alias': 'current'}},
                 'unshared': {'operation': 'project.inspect', 'args': {'alias': 'tampered'}},
                 'path': {'operation': 'project.inspect', 'args': {'alias': '../tampered.step1'}},
             }, '--project', f'fixture={project}', '--project', f'current={current}')
+            self.assertEqual(unified['review']['structuredContent']['section']['axis'], 'y')
+            self.assertNotIn('annotations', unified['review']['structuredContent'])
+            self.assertTrue(unified['absent_review']['isError'])
             self.assertEqual(unified['legacy']['structuredContent'], report)
             self.assertEqual(unified['current']['structuredContent'], new_report)
             self.assertTrue(unified['unshared']['isError'])
@@ -124,7 +129,7 @@ class Step1McpTests(unittest.TestCase):
         self.assertEqual(first['nextOffset'], 2)
         self.assertIsNone(second['nextOffset'])
         self.assertEqual([item['name'] for item in first['items'] + second['items']], [
-            'catalog.list', 'catalog.describe', 'scope.list', 'project.inspect', 'document.inspect', 'job.status', 'job.gap',
+            'catalog.list', 'catalog.describe', 'scope.list', 'project.inspect', 'project.review', 'document.inspect', 'job.status', 'job.gap', 'job.faces',
         ])
         self.assertNotIn('inputSchema', second['items'][-1])
         described = results['schema']['structuredContent']
@@ -145,7 +150,7 @@ class Step1McpTests(unittest.TestCase):
                 super().do_GET()
 
         document_id, hidden_id, job_id, mesh_id, other_job_id = (char * 32 for char in 'abcde')
-        metadata = {'sourceFormat': 'step', 'geometryKind': 'brep', 'triangleCount': 24, 'meshes': [{}, {}]}
+        metadata = {'sourceFormat': 'step', 'geometryKind': 'brep', 'triangleCount': 24, 'meshes': [{'id': 0, 'faces': [{'id': 0, 'type': 'Plane', 'area': 25, 'edgeIds': [0, 1, 2, 3]}, {'id': 1, 'type': 'Cylinder'}]}, {'id': 1}]}
         gap = {'state': 'ready', 'method': 'FreeCAD/OpenCascade BRep', 'minimumPositive': {'distance': 1.25, 'a': 0, 'b': 1},
                'complete': False, 'evaluatedPairs': 1, 'totalPairs': 3, 'contactToleranceMm': 0.01}
         with tempfile.TemporaryDirectory(dir=ROOT, prefix='mcp-viewer-') as folder:
@@ -177,6 +182,7 @@ class Step1McpTests(unittest.TestCase):
                         'document': {'operation': 'document.inspect', 'args': {'id': document_id}},
                         'hidden_document': {'operation': 'document.inspect', 'args': {'id': hidden_id}},
                         'status': {'operation': 'job.status', 'args': {'id': job_id}},
+                        'faces': {'operation': 'job.faces', 'args': {'id': job_id, 'part': 0, 'limit': 1}},
                         'gap': {'operation': 'job.gap', 'args': {'id': job_id}},
                         'mesh_gap': {'operation': 'job.gap', 'args': {'id': mesh_id}},
                         'hidden_job': {'operation': 'job.gap', 'args': {'id': other_job_id}},
@@ -186,10 +192,13 @@ class Step1McpTests(unittest.TestCase):
                 finally:
                     http.shutdown()
                     thread.join(timeout=3)
-        for key in ('document', 'status', 'gap', 'mesh_gap'):
+        for key in ('document', 'status', 'faces', 'gap', 'mesh_gap'):
             self.assertFalse(results[key].get('isError'), results[key])
         self.assertEqual(seen, [f'/api/mech/documents/{document_id}', f'/api/jobs/{job_id}',
-                                f'/api/jobs/{job_id}/gap', f'/api/jobs/{mesh_id}/gap'])
+                                f'/api/jobs/{job_id}', f'/api/jobs/{job_id}/gap', f'/api/jobs/{mesh_id}/gap'])
+        faces = results['faces']['structuredContent']
+        self.assertEqual(faces['items'], [{'id': 0, 'type': 'Plane', 'areaMm2': 25, 'planar': True, 'edges': 4}])
+        self.assertEqual(faces['nextOffset'], 1)
         scope = results['scope']['structuredContent']['items']
         self.assertEqual(scope, [{'kind': 'document', 'id': document_id}, {'kind': 'job', 'id': job_id},
                                  {'kind': 'job', 'id': mesh_id}])

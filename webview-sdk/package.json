@@ -1,6 +1,6 @@
 {
   "name": "@wayri/step3c-webview",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Node API client and browser embed for step3c WebView",
   "type": "module",
   "license": "MPL-2.0",

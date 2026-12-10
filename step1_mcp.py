@@ -36,7 +36,7 @@ def json_value(data):
     return json.loads(data.decode('utf-8'), parse_constant=reject_constant, parse_float=finite_float)
 
 
-def inspect_project(path):
+def inspect_project(path, *, include_view=False):
     with path.open('rb') as stream:
         if stream.seek(0, 2) > 8 * MIB + 4 * MIB + 1024:
             raise ValueError('Project exceeds the inspection project archive size limit.')
@@ -68,7 +68,7 @@ def inspect_project(path):
                                or any(not isinstance(item, dict) or not isinstance(item.get('name'), str)
                                       or not 1 <= len(item['name']) <= 80 for item in review_views)):
         raise ValueError('Invalid saved review gallery.')
-    return {
+    report = {
         'format': manifest['format'], 'version': 1, 'units': 'mm',
         'source': {'name': source['name'], 'sha256': digest, 'bytes': members[1].file_size},
         'view': {
@@ -79,6 +79,7 @@ def inspect_project(path):
             **({'reviewViews': [item['name'] for item in review_views]} if review_views else {}),
         },
     }
+    return (report, view) if include_view else report
 
 
 def string_schema(pattern):
@@ -101,6 +102,8 @@ def valid_arguments(value, schema):
         if kind == 'integer' and (type(item) is not int or not field['minimum'] <= item <= field['maximum']):
             return False
         if kind == 'object' and not isinstance(item, dict):
+            return False
+        if kind == 'boolean' and type(item) is not bool:
             return False
     return True
 
@@ -135,6 +138,8 @@ class WebView:
             'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20, 'default': 10},
         })
         local_id = object_schema({'id': string_schema(LOCAL_ID)}, ('id',))
+        index = {'type': 'integer', 'minimum': 0, 'maximum': 65535}
+        alias = string_schema(PROJECT_ALIAS)
         archive = {'engine': 'portable archive', 'formats': ['.step3', '.step1'], 'fidelity': 'stored metadata'}
         document = {'engine': 'mech Step', 'fidelity': 'stored recipe and drawing metadata',
                     'requires': 'loopback viewer and an explicitly shared document ID'}
@@ -153,9 +158,16 @@ class WebView:
             'project.inspect': Operation('Verify a portable archive hash and summarize its saved view.',
                                          object_schema({'alias': string_schema(PROJECT_ALIAS)}, ('alias',)),
                                          {**archive, 'requires': 'explicitly shared project alias'}, handlers.inspect),
+            'project.review': Operation('Read one saved review camera, section and annotation summary.',
+                                        object_schema({'alias': alias, 'index': index,
+                                                       'includeMarkup': {'type': 'boolean'}}, ('alias', 'index')),
+                                        {**archive, 'requires': 'explicitly shared project alias'}, self.project_review),
             'document.inspect': Operation('Summarize a saved recipe and its linked drawing.', local_id, document, self.document),
             'job.status': Operation('Summarize a native import job and its display geometry.', local_id, native, self.job_status),
             'job.gap': Operation('Read the native static gap result, when available.', local_id, gap, self.job_gap),
+            'job.faces': Operation('Page through face IDs, surface types and areas on one shared native part.',
+                                   object_schema({'id': string_schema(LOCAL_ID), 'part': index, **page['properties']}, ('id','part')),
+                                   native, self.job_faces),
         }
 
     def availability(self, name):
@@ -216,6 +228,38 @@ class WebView:
             result.update(units='mm', witnessFrame='job-local')
         return result
 
+    def project_review(self, alias, index, includeMarkup=False):
+        report, current = self.handlers.inspect(alias, include_view=True)
+        views = current.get('review', {}).get('views', [current])
+        if not 0 <= index < len(views):
+            raise ValueError('Saved review index is out of range.')
+        view = views[index]
+        marks = view.get('annotations', [])
+        result = {'index': index, 'sourceSha256': report['source']['sha256'], 'units': 'mm',
+                  'name': view['name'], 'decoder': view.get('decoder'), 'camera': view.get('camera'),
+                  'section': view.get('section'), 'hiddenComponents': len(view.get('hidden', [])),
+                  'selected': view.get('selected'), 'annotationCount': len(marks),
+                  'labels': [mark['text'] for mark in marks if mark.get('kind') == 'text']}
+        if includeMarkup:
+            result['annotations'] = marks
+        return result
+
+    def job_faces(self, id, part, offset=0, limit=10):
+        status = self.get_job(id)
+        metadata = status.get('metadata')
+        if not isinstance(metadata, dict):
+            raise ValueError('The native job geometry is not ready.')
+        mesh = next((entry for entry in metadata['meshes'] if entry['id'] == part), None)
+        if mesh is None:
+            raise ValueError('Part ID was not found in this native job.')
+        faces = mesh.get('faces', [])
+        result = self.page(faces, offset, limit)
+        result['items'] = [{'id': face['id'], 'type': face['type'], 'areaMm2': face.get('area'),
+                            'planar': face['type'] == 'Plane',
+                            'edges': len(face.get('edgeIds', []))} for face in result['items']]
+        return {'id': id, 'part': part, 'total': len(faces), 'units': 'mm',
+                'fidelity': 'native face metadata', **result}
+
     def dispatch(self, operation, args=None):
         spec = self.operations.get(operation)
         if spec is None:
@@ -255,10 +299,10 @@ class Step1Tools:
                                        id=LOCAL_ID), self.document),
             )
 
-    def inspect(self, alias):
+    def inspect(self, alias, *, include_view=False):
         if alias not in self.projects:
             raise ValueError('Unknown shared project alias.')
-        return inspect_project(self.projects[alias])
+        return inspect_project(self.projects[alias], include_view=include_view)
 
     def get(self, route):
         # Use a fixed loopback address and HTTPConnection to avoid proxies and redirects.

@@ -366,3 +366,6 @@ body.light { --geometry-hover:#a74a00; }
 .review-actions .action-button {width:auto;padding-inline:9px;flex:1}
 #review-markup {align-self:start}
 #review-panel .action-button {min-height:35px;height:auto;white-space:normal}
+
+.assembly-studio-panel [data-asm="extracted-points"]{width:100%;resize:vertical;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:5px;padding:8px;font:11px/1.45 monospace}
+#face-actions {margin-top:14px}

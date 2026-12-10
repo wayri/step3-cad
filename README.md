@@ -14,7 +14,15 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
-## Version 0.2.12
+## Version 0.2.13
+
+- Export planar faces to DXF, or start a new editable face-profile project.
+- Use step3c WebView to watch live model state, extract planar profiles, and
+  take PNG snapshots on demand.
+- Read saved review evidence and page native face metadata through the
+  scoped HTTP API or compact MCP tool.
+
+## Review and modeling improvements
 
 - Save multiple named review views with independent markup, cameras, sections
   and component visibility. Share an offline HTML report or reopen a STEP

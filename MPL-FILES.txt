@@ -44,6 +44,7 @@ edge-finish-panel.mjs
 edge_finish.py
 engine/step-mesh.js
 explode-planner.mjs
+face-profile.mjs
 generate_benchmark.py
 geometry.mjs
 importer.mjs
@@ -97,6 +98,7 @@ test_design_anim_measure.mjs
 test_dfm_review.mjs
 test_ecad_geometry.py
 test_ecad_mechanical.py
+test_face_profile.mjs
 test_kicad_pcb_browser.mjs
 test_large_files.mjs
 test_mech_sketch.mjs

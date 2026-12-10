@@ -54,10 +54,30 @@ export interface ModelView {
 
 export type ViewerDescription = { kind: "empty" } | DrawingView | ModelView;
 
+export interface LiveViewState {
+  document: ViewerDescription;
+  camera?: { position: number[]; target: number[]; up: number[]; height: number };
+  visibleComponents?: number;
+  selection?: { part: number; name: string; face: number | null } | null;
+}
+
+export interface FaceExtraction {
+  units: "mm";
+  part: number;
+  face: number;
+  fidelity: string;
+  project: { format: "step3-face-profile"; version: 1; name: string; plane: "XY"; offset: number; loops: [number, number][][] };
+  dxf: Blob;
+}
+
 export interface MountedViewer {
   ready: Promise<void>;
   open(file: File): Promise<DrawingView | ModelView>;
   describe(): Promise<ViewerDescription>;
+  state(): Promise<LiveViewState>;
+  watch(listener: (state: LiveViewState) => void): Promise<() => Promise<void>>;
+  snapshot(maxSide?: number): Promise<{ image: Blob; width: number; height: number; state: LiveViewState }>;
+  extractFace(reference: { part: number; face: number }): Promise<FaceExtraction>;
   fit(): Promise<DrawingView | ModelView>;
   section(options: SectionOptions): Promise<ModelView>;
   destroy(): void;
