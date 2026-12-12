@@ -5,12 +5,13 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import argparse
 import json
 import re
+import socket
 
 from cad_formats import BY_EXTENSION, EXPORT_FORMATS, validate_prefix
 from mech_service import MAX_BUNDLE, MAX_RECIPE, MechService
 from ecad_service import EcadService
 from native_jobs import JobError, JobManager, MAX_FILE_BYTES, MIB, unlinked_path
-from webview_api import add_api_arguments, configure_api
+from webview_api import MESSAGE_LIMIT, add_api_arguments, configure_api
 
 ROOT = Path(__file__).absolute().parent
 ROUTES = {f'/{name}': (ROOT / name, mime) for name, mime in {
@@ -537,6 +538,16 @@ class Handler(BaseHTTPRequestHandler):
         except JobError as error:
             try:
                 self.response_json(error.code, {'error': str(error)})
+                if self.path.partition('?')[0] == WEBVIEW_API and self.close_connection:
+                    # Windows can reset a socket with unread request bytes. Send
+                    # the rejection first, then discard at most one bounded body.
+                    self.wfile.flush()
+                    try:
+                        self.connection.shutdown(socket.SHUT_WR)
+                        self.connection.settimeout(0.1)
+                        self.connection.recv(MESSAGE_LIMIT + 1)
+                    except OSError:
+                        pass
             except (ConnectionError, TimeoutError):
                 pass
         except (ConnectionError, TimeoutError):
