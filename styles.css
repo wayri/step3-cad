@@ -330,7 +330,20 @@ body.light { --geometry-hover:#a74a00; }
                    [data-sample="gearbox-native"],[data-sample="ecad-enclosure"]) { display:none; }
 .mesh-explode .native-explode-controls { display:none; }
 .file-edit-active #quick-color { display:none; }
-.new-project-fields { display:grid; gap:8px; }
+.new-project-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.new-project-fields > :is(label,input,p) { grid-column:1/-1; margin:0; }
+.new-project-fields > input { min-width:0; height:36px; }
+.new-project-fields > button {
+ display:flex; align-items:center; justify-content:flex-start; gap:12px;
+ min-height:68px; height:auto; padding:12px; text-align:left; white-space:normal;
+ background:var(--raised); border:1px solid var(--line); border-radius:7px; color:var(--ink);
+}
+.new-project-fields > button:is(:hover,:focus-visible) { background:var(--accent-bg); border-color:var(--accent); }
+.new-project-fields .icon { color:var(--accent); width:22px; height:22px; flex:none; }
+.new-project-fields small { display:block; margin-top:4px; font-size:11px; color:var(--muted); font-weight:400; }
+#landing-new { margin-inline:6px; }
+.webview-embed :is(#landing-new,#quick-save) { display:none; }
+@media(max-width:460px) { .new-project-fields { grid-template-columns:1fr; } }
 .new-project-fields input,#sheet-metal-dialog input {
  border:1px solid var(--line); border-radius:5px; background:var(--raised); color:var(--ink);
  padding:6px; font:inherit;

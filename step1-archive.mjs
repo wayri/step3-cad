@@ -55,7 +55,7 @@ export async function writeStepProject(file,view){
  const manifest=encoder.encode(JSON.stringify({
   format:'STEP3',version:1,units:'mm',source:{name:file.name,member:names[1],sha256:await hash(source)},view,
  }));
- if(manifest.length>manifestLimit)throw Error('Review metadata exceeds 4 MiB. Remove a saved view or simplify its markup.');
+ if(manifest.length>manifestLimit)throw Error(view.studio?'Design and review data exceed 4 MiB. Simplify the geometry or remove a review view.':'Review metadata exceeds 4 MiB. Remove a saved view or simplify its markup.');
  const entries=[],central=[];
  let offset=0;
  [manifest,source].forEach((data,index)=>{

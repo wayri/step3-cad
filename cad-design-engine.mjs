@@ -381,8 +381,8 @@ function stepStr(s) {
  * Export all visible parts in an InspectionScene to a genuine ISO-10303-21 STEP AP214 (.step) file.
  * Preserves live part positions, rotations, world coordinates (mm), names, and RGB colors.
  */
-export function exportSceneToStep(scene, modelName = 'step3-assembly') {
-  const visible = (scene.parts || []).filter(p => p.mesh.visible);
+export function exportSceneToStep(scene, modelName = 'step3-assembly', {includeHidden = false} = {}) {
+  const visible = (scene.parts || []).filter(p => includeHidden || p.mesh.visible);
   if (!visible.length) throw Error('No visible geometry to export as STEP.');
 
   // Guard browser STEP text size for extremely dense meshes

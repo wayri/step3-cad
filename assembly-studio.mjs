@@ -454,6 +454,60 @@ export function appendPartsToScene(scene, partDefs, { replace = false } = {}) {
   return added;
 }
 
+// Keep local mesh coordinates separate from the placement so Arrange can
+// continue editing the same transform after a project is reopened.
+export function captureStudio(scene, name) {
+  return {
+    version: 1, name, origin: scene.origin,
+    parts: scene.parts.map(part => ({
+      name: part.name, color: part.color.toArray(),
+      positions: Array.from(part.geometry.attributes.position.array),
+      index: Array.from(part.geometry.index.array),
+      position: part.mesh.position.toArray(), quaternion: part.mesh.quaternion.toArray(),
+    })),
+  };
+}
+
+export function validateStudio(data) {
+  const vector = (values, size) => Array.isArray(values) && values.length === size &&
+    values.every(value => Number.isFinite(value) && Math.abs(value) <= 1e9);
+  const invalid = () => Error('Invalid Assembly Studio geometry or placement.');
+  if (data?.version !== 1 || !vector(data.origin, 3) || typeof data.name !== 'string' ||
+      !data.name.trim() || data.name.length > 120 || !Array.isArray(data.parts) ||
+      !data.parts.length || data.parts.length > 10000) throw invalid();
+  let triangles = 0;
+  for (const part of data.parts) {
+    const {name, color, position, quaternion, positions, index} = part || {};
+    if (typeof name !== 'string' || name.length > 512 || !vector(color, 3) ||
+        !vector(position, 3) || !vector(quaternion, 4) || Math.abs(Math.hypot(...quaternion) - 1) > 1e-5 ||
+        !Array.isArray(positions) || positions.length < 9 || positions.length % 3 ||
+        !vector(positions, positions.length) || !Array.isArray(index) || !index.length || index.length % 3 ||
+        !index.every(i => Number.isInteger(i) && i >= 0 && i < positions.length / 3)) throw invalid();
+    triangles += index.length / 3;
+    if (triangles > 80000) throw invalid();
+  }
+}
+
+export function readStudio(data) {
+  validateStudio(data);
+  const parts = data.parts.map(({name, color, position, quaternion, positions, index}, id) => {
+    const vertices = Float32Array.from(positions), indices = Uint32Array.from(index);
+    return {meta: {id, name, color, stats: {...meshStats(vertices, indices), exact: false}},
+      vertices, indices, position, quaternion};
+  });
+  return {parts, origin: data.origin, name: data.name};
+}
+
+export function restoreStudio(scene, project) {
+  const stage = scene.beginImport(project.origin);
+  for (const part of project.parts) {
+    const {mesh} = scene.addPart(part.meta, part.vertices, part.indices, stage);
+    mesh.position.fromArray(part.position);
+    mesh.quaternion.fromArray(part.quaternion);
+  }
+  scene.commitImport(stage);
+}
+
 /**
  * Remove a single part from an InspectionScene.
  */
@@ -580,7 +634,9 @@ export function exportSceneToBinaryStl(scene) {
  * Interactive Assembly & ECAD/MCAD Studio Panel (works offline in browser extension and locally).
  */
 export class AssemblyStudioPanel {
-  constructor(host, { scene, importer, notice, onSceneChanged, getSelected, selectPart, download, onSketchMode, onHandleMode, onPlacement }) {
+  constructor(host, { scene, importer, notice, onSceneChanged, getSelected, selectPart, download, onSketchMode, onHandleMode, onPlacement, canRename, rename }) {
+    this.canRename = canRename;
+    this.rename = rename;
     Object.assign(this, { host, scene, importer, notice, onSceneChanged, getSelected, selectPart, download, onSketchMode, onHandleMode, onPlacement });
     this.root = document.createElement('section');
     this.root.className = 'mech-panel assembly-studio-panel';
@@ -720,6 +776,10 @@ export class AssemblyStudioPanel {
       <div data-asm-page="transform" class="control-group" hidden>
         <p class="hint" data-asm="sel-label">Select a component in the viewport or tree to move, rotate or duplicate.</p>
         <label>Component<select data-asm="selected-part"></select></label>
+        <div class="mech-actions" data-asm="rename-row" hidden>
+          <input data-asm="part-name" aria-label="Component name" maxlength="80" style="min-width:0;flex:1">
+          <button type="button" class="quiet-button" data-asm="rename-part">Rename</button>
+        </div>
         <div class="mech-grid">
           <label>Move X (mm)<input data-asm="tx" type="number" step="any" value="0"></label>
           <label>Move Y (mm)<input data-asm="ty" type="number" step="any" value="0"></label>
@@ -804,6 +864,14 @@ export class AssemblyStudioPanel {
     this.$('normal').onclick = () => this.scene.orient(({XY:[0,0,1],XZ:[0,-1,0],YZ:[1,0,0]})[this.$('plane').value]);
     this.$('finish-profile').onclick = () => {
       if (!this.sketch.finish()) this.notice('Close a profile with at least three distinct corners.', true);
+    };
+    this.$('rename-part').onclick = () => {
+      const name = this.$('part-name').value.trim();
+      if (!name) return this.notice('Enter a component name.', true);
+      this.rename(this.getSelected(), name);
+    };
+    this.$('part-name').onkeydown = event => {
+      if (event.key === 'Enter') this.$('rename-part').click();
     };
     this.$('selected-part').onchange = () => {
       const value = this.$('selected-part').value;
@@ -1073,6 +1141,8 @@ export class AssemblyStudioPanel {
         picker.dataset.parts = signature;
       }
       picker.value = part ? String(this.scene.parts.indexOf(part)) : '';
+      this.$('rename-row').hidden = !part || !this.canRename?.();
+      this.$('part-name').value = part?.name ?? '';
     }
     for (const key of ['move-handle','rotate-handle','apply-xform','duplicate-part','delete-part']) this.$(key).disabled = !part;
     if (!part) {
@@ -1294,11 +1364,19 @@ export class AssemblyStudioPanel {
       objectId: `${part.objectId || 'part'}-copy-${Date.now().toString(36)}`,
       name: `${part.name} (Copy)`,
       color: [part.color.r, part.color.g, part.color.b],
-      positions: pos.map((v, i) => v + this.scene.origin[i % 3] + (i % 3 === 0 ? 15 : 0)),
+      positions: pos.map((v, i) => v + this.scene.origin[i % 3]),
       index: idx,
-      stats: { ...part.stats, min: part.stats.min.map((v, a) => v + this.scene.origin[a] + (a === 0 ? 15 : 0)), max: part.stats.max.map((v, a) => v + this.scene.origin[a] + (a === 0 ? 15 : 0)) },
+      stats: { ...part.stats, min: part.stats.min.map((v, a) => v + this.scene.origin[a]), max: part.stats.max.map((v, a) => v + this.scene.origin[a]) },
     };
     const [added] = appendPartsToScene(this.scene, [copyDef]);
+    added.mesh.position.copy(part.mesh.position);
+    added.mesh.position.x += 15;
+    added.mesh.quaternion.copy(part.mesh.quaternion);
+    this.scene.box.setFromObject(this.scene.root);
+    this.scene.box.getCenter(this.scene.center);
+    this.scene.box.getSize(this.scene.size);
+    this.scene.radius = Math.max(this.scene.size.length() / 2, 1e-4);
+    this.scene.updateDepth();
     this.onSceneChanged(`Duplicated ${part.name}`);
     if (added) this.selectPart(added);
   }

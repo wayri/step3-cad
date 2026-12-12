@@ -1,6 +1,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
 import os
 import sys
 
@@ -35,6 +36,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as viewer:
         site = f'http://127.0.0.1:{parent.server_port}'
         addr = f'http://127.0.0.1:{viewer.server_port}'
         viewer.webview_origins = {site, addr}
+        viewer.jobs = SimpleNamespace(capabilities=lambda: {'native': False})
+        viewer.mech = SimpleNamespace(list=lambda: [])
         viewer.webview_api = WebViewApi(os.environ['STEP3C_WEBVIEW_TOKEN'], Step1Tools({}, viewer.server_port, ([], [])))
         Thread(target=viewer.serve_forever, daemon=True).start()
         print(f'{site} {addr}', flush=True)

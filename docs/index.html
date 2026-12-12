@@ -22,9 +22,10 @@
       <div class="intro">
         <p class="product">step3 CAD · Offline STEP viewer</p>
         <h1>See inside the assembly.</h1>
-        <p>Section, measure and mark up CAD models offline.</p>
+        <p>Inspect a STEP file or start a new assembly. Save your work offline.</p>
         <a class="primary" href="https://chromewebstore.google.com/detail/step1-cad-viewer-preview/cpbagpgkkonncpljllbpcboimhcjechj">Chrome Web Store</a>
-        <a class="secondary" href="https://github.com/wayri/step3-cad/releases/latest">Downloads</a>
+        <a class="secondary" href="https://addons.mozilla.org/firefox/addon/step1-cad-viewer/">Firefox</a>
+        <a class="secondary" href="https://github.com/wayri/step3-cad/releases/latest">Downloads · 0.2.14</a>
       </div>
       <figure id="workflows" class="showcase">
         <img id="workflow-image" src="assets/section.png" width="1280" height="800" alt="Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD">
@@ -34,6 +35,7 @@
           <button type="button" data-view="drawing" aria-pressed="false"><img src="assets/drawing.png" alt=""><span>Drawings</span></button>
           <button type="button" data-view="review" aria-pressed="false"><img src="assets/review.png" alt=""><span>Markup</span></button>
           <button type="button" data-view="profile" aria-pressed="false"><img src="assets/face-profile.png" alt=""><span>Face to DXF</span></button>
+          <button type="button" data-view="create" aria-pressed="false"><img src="assets/new-project.png" alt=""><span>New project</span></button>
         </div>
         <figcaption id="workflow-caption" aria-live="polite">Gearbox cutaway with hatched faces</figcaption>
       </figure>
@@ -51,6 +53,7 @@
       <details class="workspace-details">
         <summary>Formats and engine details</summary>
         <ul>
+          <li><strong>Experimental editing</strong> · Arrange parts and save their positions, colors and views in .step3. New designs contain a faceted STEP copy. Sketch history, constraints and motion are excluded.</li>
           <li><strong>Browser preview</strong> · STEP, STL, .step3, PDF, SVG, supported ASCII DXF, PNG and JPEG. Mesh measurements and profile boundaries are approximate.</li>
           <li><strong>Local FreeCAD</strong> · Adds IGES, OpenCascade BREP, saved FreeCAD geometry and polygonal OBJ. Supports BRep measurements, gap checks, checked removal and vector PDF drawing drafts. Blender Cycles is optional.</li>
           <li><strong>Local projects</strong> · Supported system pickers can open and save on mounted or synced drives. Editing and mechanism authoring are experimental.</li>

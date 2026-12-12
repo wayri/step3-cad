@@ -6,11 +6,14 @@ registerHooks({ resolve(specifier, ctx, next) { return specifier === 'three' ? {
 const THREE = await import('three');
 const {
   createParametricPart,
+  captureStudio,
+  readStudio,
   buildProjectTemplate,
   checkAssemblyInterferences,
   exportSceneToBinaryStl,
 } = await import('./assembly-studio.mjs');
 const {parseStl} = await import('./stl-mesh.mjs');
+const {exportSceneToStep} = await import('./cad-design-engine.mjs');
 
 function makeMockScene(partDefs) {
   const parts = partDefs.map((p, id) => {
@@ -22,6 +25,26 @@ function makeMockScene(partDefs) {
   });
   return { origin: [0, 0, 0], parts };
 }
+
+test('Studio saves hidden components and rejects malformed geometry and transforms', () => {
+  const scene = makeMockScene([createParametricPart('box', {name:'Hidden bracket'})]);
+  const part = scene.parts[0];
+  part.color = new THREE.Color(0x4578bb);
+  part.mesh.visible = false;
+  part.mesh.position.set(10, 20, 30);
+  part.mesh.rotation.z = Math.PI / 4;
+  assert.throws(() => exportSceneToStep(scene), /No visible/);
+  assert.match(exportSceneToStep(scene, 'Fixture', {includeHidden:true}), /Hidden bracket/);
+  const design = JSON.parse(JSON.stringify(captureStudio(scene,'Fixture')));
+  const [restored] = readStudio(design).parts;
+  assert.deepEqual(restored.meta.color, part.color.toArray());
+  assert.deepEqual(restored.position, [10,20,30]);
+  assert.deepEqual(restored.quaternion, part.mesh.quaternion.toArray());
+  assert.deepEqual(restored.vertices, part.geometry.attributes.position.array);
+  for(const patch of [{index:[0,1,99999]}, {quaternion:[0,0,0,0]}, {position:[0,0,Infinity]}]){
+    assert.throws(()=>readStudio({...design,parts:[{...design.parts[0],...patch}]}), /Invalid Assembly/);
+  }
+});
 
 test('createParametricPart generates valid closed geometry for all part types', () => {
   for (const kind of ['box', 'cylinder', 'sphere', 'cone', 'torus', 'tube', 'gear', 'tray', 'plate']) {

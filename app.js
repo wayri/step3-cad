@@ -31,7 +31,8 @@ import {installPrintTools} from '/print-tools.mjs';
 import {installSheetMetal} from '/sheet-metal.mjs';
 import {bindProjectFile,pickProjectDestination,saveProjectFile} from '/project-files.mjs';
 import {AssemblyStudioPanel,buildProjectTemplate,appendPartsToScene,createParametricPart} from '/assembly-studio.mjs';
-import {createParametricCurveSolid,applyBrowserEdgeFinish} from '/cad-design-engine.mjs';
+import {createParametricCurveSolid,applyBrowserEdgeFinish,exportSceneToStep} from '/cad-design-engine.mjs';
+import {captureStudio,validateStudio,readStudio,restoreStudio} from '/assembly-studio.mjs';
 import {evaluateBrowserProbe} from '/browser-measurements.mjs';
 import {DfmReviewPanel} from '/quick-review.mjs';
 const $=id=>document.getElementById(id),fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
@@ -78,7 +79,9 @@ function closeExplode(){$('explode-panel').hidden=true;syncRails();}
 $('explode-panel').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeExplode();$('explode-toggle').focus();}});
 function closeRight(){mechPanel?.close();closeAssemblyTools();scene.setColorEditing(false);$('inspector').hidden=true;document.body.classList.remove('inspector-open','ecad-mode');$('ecad-mode').setAttribute('aria-pressed','false');$('assembly-studio-mode')?.setAttribute('aria-pressed','false');$('dfm-review-mode')?.setAttribute('aria-pressed','false');rightPanel=null;syncRails();}
 function showInspector(mode){closeExplode();if(mode!=='assembly-studio')closeAssemblyTools();scene.setColorEditing(mode==='color');if(mode==='color')refreshColor();if(mode==='mech')mechPanel?.open();else mechPanel?.close();if(mode==='assembly-studio'&&assemblyStudio)syncAssemblySelection();if(mode==='materials')refreshMass();if(mode==='export')refreshExport();if(mode==='review')syncReview();if(mode==='print')printTools.open();if(mode==='render')renderPanel.open();else renderPanel?.close();rightPanel=mode;document.body.classList.toggle('ecad-mode',mode==='ecad');$('ecad-mode').setAttribute('aria-pressed',String(mode==='ecad'));$('assembly-studio-mode')?.setAttribute('aria-pressed',String(mode==='assembly-studio'));$('dfm-review-mode')?.setAttribute('aria-pressed',String(mode==='dfm-review'));$('inspect-mode').setAttribute('aria-pressed',String(!fileEditEnabled&&!mechMode&&mode!=='ecad'&&mode!=='assembly-studio'&&mode!=='dfm-review'));$('inspector').hidden=false;document.body.classList.add('inspector-open');for(const [key,id] of Object.entries({settings:'settings-panel',properties:'properties-panel',measurement:'measurement-panel',section:'section-panel',gap:'gap-panel',materials:'materials-panel',color:'color-panel',render:'render-panel',export:'export-panel',review:'review-panel',formats:'formats-panel',print:'print-panel',mech:'mech-panel',ecad:'ecad-panel','assembly-studio':'assembly-studio-panel','dfm-review':'dfm-review-panel'}))$(id).hidden=key!==mode;$('inspector-title').textContent=({settings:'Settings',properties:'Properties',measurement:'Measure',section:'Cross section',gap:'Minimum gap',materials:'Materials & mass',color:'Component color',render:'Photoreal render',export:'Save & export',review:'Review views',formats:'Supported formats',print:'3D printing',mech:'mech Step',ecad:'ECAD / MCAD project','assembly-studio':'Assembly & ECAD/MCAD','dfm-review':'DFM & Quick Review'})[mode];syncRails();}
-function syncRails(){$('explode-toggle').disabled=scene.parts.length<2||loadBusy;for(const [id,active] of [['inspector-toggle',rightPanel==='properties'],['review-toggle',rightPanel==='review'],['gap-toggle',rightPanel==='gap'],['explode-toggle',!$('explode-panel').hidden]])$(id).setAttribute('aria-pressed',String(active));if(interaction){$('measure').setAttribute('aria-pressed',String(interaction.measuring));$('section').setAttribute('aria-pressed',String(scene.sectionEnabled));}}
+function syncRails(){
+ $('quick-save').disabled=loadBusy||savingProject||!!drawingFile||!canSaveProject();
+ $('explode-toggle').disabled=scene.parts.length<2||loadBusy;for(const [id,active] of [['inspector-toggle',rightPanel==='properties'],['review-toggle',rightPanel==='review'],['gap-toggle',rightPanel==='gap'],['explode-toggle',!$('explode-panel').hidden]])$(id).setAttribute('aria-pressed',String(active));if(interaction){$('measure').setAttribute('aria-pressed',String(interaction.measuring));$('section').setAttribute('aria-pressed',String(scene.sectionEnabled));}}
 function selectionMode(value){$('selection-filter').value=value;interaction.setMode(value);document.querySelectorAll('[data-select]').forEach(button=>{const active=button.dataset.select===value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});const labels={auto:'Auto',vertex:'Point',edge:'Edge',face:'Surface',component:'Part'};$('snap-resolved').textContent=(labels[value]||value).toUpperCase();}
 let ecadWorkspace,assemblyStudio,dfmReviewPanel,drawingViewer,renderPanel,mechPanel,mechManipulator,mechanismPanel,finishPanel,mechCurves,viewportSketch,drawRequested=false,handleMode="translate",mechMode=false,activeMechDocumentId=null,drawingFile=null;
 let scene,interaction,importer,selected=null,currentModel=null,lastGap=null,noticeTimer,loadBusy=false,lastInspectionSnap=null;
@@ -206,9 +209,11 @@ async function probeMeasurement(kind,snap,preview){
 function hoverReadout(snap){const el=$('hover-readout');el.hidden=!snap;if(!snap)return;let text;if(snap.kind==='edge')text=`Length ${formatValue(snap.edge.length,'length')}${snap.edge.radius?' · R '+formatValue(snap.edge.radius,'length'):''}`;else if(snap.kind==='face')text=Number.isFinite(snap.face.area)?`Area ${formatValue(snap.face.area,'area')} · ${snap.face.type}`:snap.face.type;else if(snap.kind==='component')text=snap.part.stats.volume==null?'Open component · volume unavailable':`Volume ${formatValue(snap.part.stats.volume,'volume')}`;else text=snap.point.map((v,i)=>formatValue(v+scene.origin[i],'length',false)).join(', ')+' '+unitLabel('length');el.textContent=text;}
 interaction=new InspectionInteraction(scene,{onCurveHover:hoverMechCurve,onHover:snap=>{syncTreeHover(snap?.part);hoverReadout(snap);$('snap-resolved').textContent=snap?`${snap.kind.toUpperCase()}${snap.id===undefined?'':' '+snap.id}`:(interaction?.mode||'auto').toUpperCase();},onSelect:selectFeature,onMeasurement:showMeasurement,onProbe:probeMeasurement,onSectionMove:value=>{scene.setSection(scene.sectionEnabled,scene.sectionAxis,value,scene.sectionFlip);syncSectionUI();interaction.version++;},onNotice:message=>notice(message)});
 function setBusy(value){loadBusy=value;$('new-workspace').disabled=value;$('loading').hidden=!value;$('open').disabled=value;$('edit-open-file').disabled=value;syncRails();syncHistory();}
-function loaded(model){assemblyStudio?.clearExtractedProfile();syncFaceActions(null);rememberedView=null;$('restore-view').disabled=true;projectDestination=null;workspaceHistory.clear();viewportAnnotations.reset();resetRemoval();mechManipulator?.detach();hoverMechCurve(null);mechCurves=null;leaveDrawing();renderPanel?.reset();probeCache.clear();document.body.classList.remove('landing');document.body.classList.add('has-model');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('return-model').hidden=false;closeLeft();closeRight();closeExplode();currentModel=model;if(!mechMode)fileEditEnabled=false;syncEditAction();lastGap=null;selected=null;interaction.reset();$('selection').hidden=true;$('filename').textContent=model.name;$('welcome').hidden=true;$('search').value='';$('explode').disabled=false;$('explode').value=0;$('explode-value').textContent='0%';$('explode-reset').disabled=true;$('section-panel').hidden=true;$('section').classList.remove('active');$('measurement-panel').hidden=true;$('measure').classList.remove('active');interaction.setMeasure(false);$('report').disabled=false;$('bounds-check').disabled=false;$('gap-focus').disabled=true;$('checks').textContent=model.native?'Finding the global minimum BRep gap…':'Exact clearance checks are available in the native workspace.';$('engine-label').textContent=model.native?'Native FreeCAD':'Browser WASM';showSummary();tree();syncExplode();syncRails();setBusy(false);
+function loaded(model){pendingDesignName=null;assemblyStudio?.clearExtractedProfile();syncFaceActions(null);rememberedView=null;$('restore-view').disabled=true;projectDestination=null;workspaceHistory.clear();viewportAnnotations.reset();resetRemoval();mechManipulator?.detach();hoverMechCurve(null);mechCurves=null;leaveDrawing();renderPanel?.reset();probeCache.clear();document.body.classList.remove('landing');document.body.classList.add('has-model');document.querySelectorAll('[data-requires-model]').forEach(button=>button.disabled=false);$('return-model').hidden=false;closeLeft();closeRight();closeExplode();currentModel=model;if(!mechMode)fileEditEnabled=false;syncEditAction();lastGap=null;selected=null;interaction.reset();$('selection').hidden=true;$('filename').textContent=model.name;$('welcome').hidden=true;$('search').value='';$('explode').disabled=false;$('explode').value=0;$('explode-value').textContent='0%';$('explode-reset').disabled=true;$('section-panel').hidden=true;$('section').classList.remove('active');$('measurement-panel').hidden=true;$('measure').classList.remove('active');interaction.setMeasure(false);$('report').disabled=false;$('bounds-check').disabled=false;$('gap-focus').disabled=true;$('checks').textContent=model.native?'Finding the global minimum BRep gap…':'Exact clearance checks are available in the native workspace.';$('engine-label').textContent=model.native?'Native FreeCAD':'Browser WASM';showSummary();tree();syncExplode();syncRails();setBusy(false);
+ if(model.studio)setFileEditing(true);
+ else showCadEditRibbon(fileEditEnabled);
  resetReview(model.inspectionView?.review);
- $('inspection-view-name').value=model.inspectionView?.name||'Inspection view';
+ $('inspection-view-name').value=model.inspectionView?.name||(model.studio?model.name.slice(0,80):'Inspection view');
  $('view-name').textContent=model.inspectionView?'SAVED VIEW':'ISOMETRIC';
  if(model.inspectionView){
   const unresolved=restoreReviewView(model.inspectionView);
@@ -222,11 +227,20 @@ function showGap(result){lastGap=result;$('gap-focus').disabled=true;if(result.s
 importer=new ModelImporter(scene,{progress:(message,value)=>{setBusy(true);$('progress').textContent=message;$('import-progress').value=value;},loaded,gap:showGap,failed:message=>{setBusy(false);notice(message,true,{sticky:true});$('status').textContent=scene.parts.length?`Import failed (${message}) · previous model retained`:`Import failed · ${message}`;}});
 async function openFile(file,{throwOnError=false}={}){if(!file)return;sampleRequest?.abort();try{
  projectOpenGeneration++;
+ if(!embedded&&!isFaceProject(file)&&!isDrawingFile(file)&&!allowReplacingWorkspace())return false;
  if(!embedded&&isFaceProject(file))return await startFaceProject(await readFaceProject(file));
  if(embedded&&!/\.step[13]$/i.test(file.name)&&!importer.accepts(file)&&!isDrawingFile(file))throw Error('This format cannot be opened in step3c WebView.');
  ecadWorkspace?.closeReview();if(/\.kicad_pcb$/i.test(file.name)){setMechMode(false);leaveDrawing();if(importer.capabilities.native){showInspector('ecad');await ecadWorkspace.panel.run(()=>ecadWorkspace.panel.importBoard(file));}else{showInspector('assembly-studio');assemblyStudio?.showTab('ecad');await assemblyStudio?.importLocalPcb(file);}return;}if(removalBusy)resetRemoval();await removalStop;if(/\.step[13]$/i.test(file.name)){
  const project=await readStepProject(file);
  const view=validateInspectionView(project.view);
+ if(!embedded&&view.studio!==undefined){
+  const design=readStudio(view.studio);
+  await resetToDesignWorkspace(design.name);
+  restoreStudio(scene,design);
+  loaded({name:design.name,native:false,studio:true,engine:'Assembly Studio',inspectionView:view});
+  showInspector('assembly-studio');assemblyStudio.showTab('transform');
+  return true;
+ }
  if(mechMode)setMechMode(false);
  mechPanel?.clearDocument();activeMechDocumentId=null;
  return await importer.read(project.file,view,{throwOnError});
@@ -332,7 +346,7 @@ $('measure').onclick=()=>{if(interaction.measuring&&rightPanel!=='measurement')s
 $('gap-kind').onchange=()=>lastGap&&showGap(lastGap);$('bounds-check').onclick=()=>{if(importer.currentJob)importer.pollGap(importer.currentJob,importer.serial);else notice('Native BRep analysis requires the local geometry engine.',true);};$('gap-focus').onclick=()=>{const gap=selectedGap();if(!gap)return;setMeasure(false);scene.explode(0);syncExplode();scene.parts.forEach((part,i)=>part.mesh.visible=i===gap.a||i===gap.b);scene.fit();scene.showMeasurement(gap.pointA,gap.pointB);$('measure-label').textContent=`${formatValue(gap.distance,'length')} · native BRep minimum`;$('measure-label').hidden=false;tree();};
 $('save-report').onclick=()=>{const report={application:'step1',file:currentModel?.name,engine:currentModel?.engine,sourceFormat:currentModel?.metadata?.sourceFormat,importWarnings:currentModel?.metadata?.warnings,units:'mm',origin:scene.origin,limits:importer.capabilities,components:scene.parts.map(p=>({id:p.id,name:p.name,stats:p.stats,assemblyPath:p.assemblyPath,material:p.cadMaterial,originalMaterial:p.originalMaterial,materialOverride:p.materialOverride,mass:partMass(p)})),assemblyMass:assemblyMass(scene.parts),measurement:interaction.result?{...interaction.result,anchors:interaction.anchors.map(a=>({kind:a.kind,id:a.id,part:a.part.id,point:a.point.map((v,i)=>v+scene.origin[i])}))}:null,minimumGap:lastGap,removalAnalysis:scene.disassembly,removalPreview:{fraction:scene.explosion,checkedSequenceOnly:scene.disassembly?.collisionChecked!==false},crossSection:scene._sectionPlane?.snapshot()||null,limitations:['Native BRep distances use the imported component solids. Zero distance does not quantify penetration.','Curved edge snaps use discretized CAD edge polylines; point and straight-edge snaps use native topology.','Mesh display is approximate. Positive-gap mode excludes touching component pairs.','Input cap is not a large-assembly performance qualification.','Thinness is a sampled minimum normal wall thickness, not a certified global minimum. Curvature is local to the projected CAD surface point.']};const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=currentModel.name.replace(/\.[^.]+$/,'')+'-inspection.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 document.addEventListener('keydown',event=>{if(event.defaultPrevented||document.querySelector('dialog[open]'))return;if(event.key==='Escape'&&(viewportAnnotations.active||drawingViewer?.annotations.active)){event.preventDefault();(drawingFile?drawingViewer.annotations:viewportAnnotations).setActive(false);return;}if(['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName))return;if(event.ctrlKey||event.metaKey){const key=event.key.toLowerCase();if(key==='o'){event.preventDefault();$('open').click();}
- if(key==='s'&&!drawingFile&&portableSource()&&!loadBusy){
+ if(key==='s'&&!drawingFile&&canSaveProject()&&!loadBusy){
   event.preventDefault();
   saveInspectionProject(event.shiftKey&&systemSavePicker?'save-as':projectDestination||systemSavePicker?'save':'download');
   return;
@@ -445,15 +459,25 @@ const sheetMetal=installSheetMetal($('sheet-metal-dialog'),{notice,download:down
 $('print-tool').onclick=()=>rightPanel==='print'?closeRight():showInspector('print');
 $('sheet-metal-tool').onclick=()=>sheetMetal.open();
 $('material-toggle').onclick=()=>showInspector('materials');$('render-toggle').onclick=()=>showInspector('render');$('report').onclick=()=>showInspector('export');$('formats-open').onclick=()=>showInspector('formats');
-let allowReplacingWorkspace=()=>true;
+let allowReplacingWorkspace=()=>!savingProject&&(!currentModel?.studio||!scene.parts.length||
+ confirm('Replace the current design? Save a copy first if you need to keep your edits.'));
+let pendingDesignName=null;
+function canSaveProject(){
+ return !!portableSource()||!!(currentModel?.studio&&scene.parts.length);
+}
+$('landing-new').onclick=()=>$('new-workspace').click();
+$('quick-save').onclick=()=>{
+ if(!canSaveProject()){showInspector('export');return;}
+ saveInspectionProject(projectDestination||systemSavePicker?'save':'download');
+};
 const newProjectDialog=$('new-project-dialog');
 const newProjectName=()=>$('new-project-name').value.trim()||'Untitled project';
 $('new-workspace').onclick=()=>{
  $('new-project-native').hidden=!importer.capabilities.native;
  newProjectDialog.showModal();
+ $('new-project-name').select();
 };
 $('new-project-inspection').onclick=()=>{
- $('inspection-view-name').value=newProjectName();
  newProjectDialog.close();
  $('open').click();
 };
@@ -462,17 +486,17 @@ function showCadEditRibbon(show){
  const ribbon=$('cad-edit-ribbon');
  if(ribbon)ribbon.hidden=!show;
 }
-function startTemplateProject(templateId,tab='parts'){
+async function startTemplateProject(templateId,tab='parts'){
  if(!allowReplacingWorkspace())return;
  const name=newProjectName();
  newProjectDialog.close();
- leaveDrawing();setMeasure(false);ecadWorkspace?.closeReview();
  const tpl=buildProjectTemplate(templateId,name);
+ await resetToDesignWorkspace(name);
  appendPartsToScene(scene,tpl.parts,{replace:true});
- loaded({name:tpl.name,native:false,engine:'step3 CAD Assembly Studio'});
- showCadEditRibbon(true);
+ loaded({name:tpl.name,native:false,studio:true,engine:'step3 CAD Assembly Studio'});
  showInspector('assembly-studio');
  assemblyStudio?.showTab(tab);
+ inspectFeature({part:scene.parts[0],kind:'component'});
  fitInspectionView('iso');
 }
 $('new-project-part').onclick=()=>startTemplateProject('blank-part','parts');
@@ -494,13 +518,15 @@ $('new-project-sim').onclick=()=>{
 };
 $('new-project-empty').onclick=async()=>{
  if(!allowReplacingWorkspace())return;
- if(workspaceHistory.canUndo&&!confirm('Start an empty workspace and discard the current inspection edits?'))return;
+ if(!currentModel?.studio&&workspaceHistory.canUndo&&!confirm('Start an empty workspace and discard the current inspection edits?'))return;
  const name=newProjectName();
  newProjectDialog.close();
  await resetToDesignWorkspace(name);
  assemblyStudio.showTab('parts');
 };
 async function resetToDesignWorkspace(name){
+ setMechMode(false);
+ pendingDesignName=name;
  sampleRequest?.abort();
  await importer.cancel();
  setFileEditing(false);
@@ -568,7 +594,7 @@ async function startFaceProject(project){
     !confirm('Open the face profile as a new project in this workspace? Save any unsaved changes first.'))return false;
  setMechMode(false);
  await resetToDesignWorkspace(project.name);
- currentModel={name:project.name,engine:'step3 CAD Face Profile',native:false};
+ currentModel={name:project.name,engine:'step3 CAD Face Profile',native:false,studio:true};
  const bounds=new THREE.Box3();
  const planeMap={
   XY:([u,v])=>[u,v,project.offset],XZ:([u,v])=>[u,-project.offset,v],YZ:([u,v])=>[project.offset,u,v],
@@ -637,7 +663,7 @@ function restoreReviewView(view){
 }
 
 function syncReview(){
- const count=savedReviewViews.length, portable=!!portableSource()&&!activeMechDocumentId;
+ const count=savedReviewViews.length, portable=canSaveProject()&&!activeMechDocumentId;
  const list=$('review-list');
  list.replaceChildren(...savedReviewViews.map((view,index)=>new Option(view.name,String(index))));
  list.selectedIndex=activeReviewView??-1;
@@ -654,8 +680,8 @@ function syncReview(){
   ? (activeReviewView===null?count+' saved · new view':(activeReviewView+1)+' of '+count+' saved views')
   : 'Save this camera, section, and markup as a review view.';
  $('review-share-note').textContent=portable
-  ? 'The HTML report includes images and labels. The .step3 file also includes the original STEP model for interactive review.'
-  : 'The HTML report includes images and labels. An original STEP file is required for an interactive .step3 review.';
+  ? 'HTML includes images and labels. The .step3 file includes the model for interactive review.'
+  : 'Create a design or open a STEP model to save an interactive .step3 review.';
 }
 
 function confirmLeavingMarkup(){
@@ -752,21 +778,29 @@ function portableSource(){
 }
 async function saveInspectionProject(mode){
  if(savingProject)return;
+ if(!canSaveProject())return;
  const source=portableSource();
- if(!source)return;
  if(scene.explosion||activeMechDocumentId){notice('Return to the assembled STEP view before saving the inspection project.',true);return;}
  const model=currentModel;
- const name=projectDestination?.handle.name??source.name.replace(/\.[^.]+$/,'.step3');
+ const baseName=model.name.replace(/[\\/:*?"<>|]/g,'_').slice(0,120);
+ const name=projectDestination?.handle.name??(source?source.name.replace(/\.[^.]+$/,'.step3'):baseName+'.step3');
  savingProject=true;
  refreshExport();syncReview();
  try{
   if(!viewportAnnotations.matches())viewportAnnotations.returnToView();
   const view=captureReviewView($('inspection-view-name').value,viewportAnnotations.snapshot());
   if(savedReviewViews.length)view.review={views:[...savedReviewViews],active:activeReviewView};
-  const archive=()=>writeStepProject(source,view);
+  let payload=source;
+  if(!source){
+   const step=exportSceneToStep(scene,baseName,{includeHidden:true});
+   view.studio=captureStudio(scene,model.name);
+   validateStudio(view.studio);
+   payload=new File([step],baseName+'.step');
+  }
+  const archive=()=>writeStepProject(payload,view);
   if(mode==='download'){
    downloadBlob(await archive(),name);
-   notice('Downloaded the inspection project and original STEP assembly.');
+   notice('Downloaded '+name);
    return;
   }
   const inPlace=mode==='save'&&!!projectDestination;
@@ -785,7 +819,8 @@ $('export-step1').onclick=()=>saveInspectionProject('download');
 $('save-project-file').onclick=()=>saveInspectionProject('save');
 $('save-project-as').onclick=()=>saveInspectionProject('save-as');
 function refreshExport(){
- const portable=portableSource();
+ syncRails();
+ const portable=canSaveProject();
  const hasDestination=!!projectDestination,canSave=systemSavePicker||hasDestination;
  $('export-step1').disabled=!portable||savingProject;
  $('save-project-file').hidden=!canSave;
@@ -797,7 +832,9 @@ function refreshExport(){
   ?`Saving to ${projectDestination.handle.name}. Save As selects a different file.`
   :'Choose a local, synced cloud, or mounted network folder in the system file picker.';
  $('inspection-view-name').disabled=!portable;
- $('step1-note').textContent=portable?'Includes the current view, any saved review views, and original STEP file.':'Open an original STEP file to save a portable review.';
+ $('step1-note').textContent=currentModel?.studio
+  ? 'Saves editable mesh placements, colors and views with a faceted STEP copy. Sketch history and motion are excluded.'
+  : portable?'Includes saved views and the original STEP file.':'Create a design or open a STEP file to save a project.';
  const formats=(importer.capabilities.formats||[]).filter(f=>f.export&&(currentModel?.metadata?.geometryKind!=='mesh'||f.kind==='mesh'));$('export-format').replaceChildren(...formats.map(f=>new Option(f.label,f.id)));$('export-cad').disabled=!importer.currentJob||!formats.length;}
 $('export-blender').onclick=()=>{
  const button=$('export-blender');
@@ -1202,9 +1239,22 @@ assemblyStudio=new AssemblyStudioPanel($('assembly-studio-panel'),{
   syncAssemblySelection();
  },
  onPlacement:commitAssemblyPlacement,
+ canRename:()=>!!currentModel?.studio,
+ rename:(part,name)=>{
+  if(!currentModel?.studio||!part||name===part.name)return;
+  const previous=part.name;
+  const apply=value=>{
+   part.name=value;
+   tree();
+   if(selected===part)inspectFeature({part,kind:'component',id:part.id});
+   assemblyStudio.syncSelection();
+  };
+  apply(name);
+  workspaceHistory.record({undo:()=>apply(previous),redo:()=>apply(name)});
+ },
  onSceneChanged:label=>{
   if(!currentModel){
-   loaded({name:label||'Assembly project',native:false,engine:'step3 CAD Assembly Studio'});
+   loaded({name:pendingDesignName||label||'Assembly project',native:false,studio:true,engine:'step3 CAD Assembly Studio'});
    showInspector('assembly-studio');
    fitInspectionView();
   }else{
@@ -1220,7 +1270,7 @@ function addRibbonPart(part,label){
  if(scene.explosion)applyExplosion(0);
  const hadParts=scene.parts.length>0;
  appendPartsToScene(scene,[part],{replace:false});
- if(!currentModel){loaded({name:label||part.name,native:false,engine:'step3 CAD Parametric'});}
+ if(!currentModel){loaded({name:pendingDesignName||label||part.name,native:false,studio:true,engine:'step3 CAD Parametric'});}
  else{showSummary();tree();syncRails();}
  const added=scene.parts[scene.parts.length-1];
  if(added)selectFeature({part:added,kind:'component',id:added.id});
@@ -1347,8 +1397,9 @@ function workspaceSearchEntries(){
 
  if(!loadBusy)action('open',title,null,'import file load browse',true);
  action('new-workspace',title,null,'create new blank project',true);
- if(portableSource()&&!drawingFile){
+ if(canSaveProject()&&!drawingFile){
   const path=[...title,'Save & export'];
+  add('Download project (.step3)',path,'export',()=>saveInspectionProject('download'),'save copy portable backup');
   if(projectDestination||systemSavePicker)add('Save project',path,'save',()=>saveInspectionProject('save'),'cloud drive remote network sync');
   if(systemSavePicker)add('Save project as',path,'new-project',()=>saveInspectionProject('save-as'),'cloud drive synced folder mounted share');
  }

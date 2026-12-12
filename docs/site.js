@@ -1,4 +1,9 @@
 const workflows = {
+  create: {
+    file: 'new-project.png',
+    alt: 'New project menu with templates for parts, assemblies and blank designs',
+    caption: 'New project → Arrange → Ctrl+S · Experimental editing',
+  },
   section: {
     file: 'section.png',
     alt: 'Hatched cutaway of a gearbox showing gears, shafts and bearings in step3 CAD',

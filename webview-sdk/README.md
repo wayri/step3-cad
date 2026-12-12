@@ -4,6 +4,14 @@
 
 ## Node API
 
+For step3 CAD 0.2.14, install the matching 0.3.0 release archive with npm.
+
+```sh
+npm install https://github.com/wayri/step3-cad/releases/download/v0.2.14/wayri-step3c-webview-0.3.0.tgz
+```
+
+The embedded viewer uses the STEP payload of a saved design. Open it in the standalone workspace to edit Assembly Studio placements. The embed supports inspection and selection.
+
 Start the local viewer with WebView API access enabled and a loopback HTTP address. Keep the bearer token in an environment variable available to the Node process.
 
 ```js

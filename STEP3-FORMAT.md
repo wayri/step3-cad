@@ -9,7 +9,11 @@ Version 1 uses an ordinary ZIP archive with two stored members, in this order.
 | Member | Contents |
 | --- | --- |
 | `manifest.json` | UTF-8 JSON with `format: "STEP3"`, `version: 1`, `units: "mm"`, source name and SHA-256, and the inspection view. |
-| `assembly.step` | Unmodified bytes of the STEP or STP file originally opened. Extract this member to open the assembly in FreeCAD. |
+| `assembly.step` | Original STEP or STP bytes for imported inspections, or generated faceted STEP for new Assembly Studio designs. |
+
+For a new design, choose **New project**, enter a name and choose a template. Use **Arrange** to select, rename, move or duplicate components. Save with **Ctrl+S** or download a copy from Export. Add at least one part to save a blank design.
+
+Experimental Assembly Studio projects include `view.studio` version 1. The viewer restores the origin in mm, indexed local meshes, names, linear RGB colors, translations and quaternions. Visibility, camera and reviews use the inspection view. The generated STEP includes hidden components. The design limit is 80,000 triangles subject to the manifest size limit. Feature history, motion definitions and constraints are excluded.
 
 The writer emits a single-disk, comment-free ZIP with uncompressed members, no extra fields, and no data descriptors. The reader verifies member names and order, offsets, lengths, CRC-32 checksums, and the source SHA-256 before opening the embedded model. The container allows a STEP payload up to 1 GiB and a manifest up to 4 MiB. Individual decoders and tools may enforce smaller geometry limits. Older viewers may reject manifests over their 512 KiB limit.
 

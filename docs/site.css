@@ -36,7 +36,7 @@ a{color:inherit}a:focus-visible,button:focus-visible{outline:2px solid var(--acc
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:23px 0;font-size:.9rem}
 #source{border-top:1px solid var(--line)}
 @media(max-width:850px){.shell{width:calc(100% - 40px)}.hero{grid-template-columns:1fr}.intro h1{font-size:clamp(2.5rem,10vw,5rem)}}
-@media(max-width:590px){.site-head{min-height:64px}.site-head nav{gap:16px}.hero{padding-top:32px}.choices{grid-template-columns:repeat(5,minmax(0,1fr))}.choices button{font-size:.68rem;line-height:1.15;min-height:44px}}
+@media(max-width:590px){.site-head{min-height:64px}.site-head nav{gap:16px}.hero{padding-top:32px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.choices button{font-size:.75rem;line-height:1.15;min-height:44px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 .webview-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.25rem 0 .75rem}
 .webview-summary>div{padding:1rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}

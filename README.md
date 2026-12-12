@@ -14,7 +14,19 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
-## Current source
+## [Version 0.2.14](https://github.com/wayri/step3-cad/releases/tag/v0.2.14)
+
+[Chrome](https://chromewebstore.google.com/detail/cpbagpgkkonncpljllbpcboimhcjechj) · [Firefox](https://addons.mozilla.org/firefox/addon/step1-cad-viewer/) · [Offline workspace](https://github.com/wayri/step3-cad/releases/download/v0.2.14/step3-cad-v0.2.14-offline.zip)
+
+![New project templates in step3 CAD](docs/assets/new-project.png)
+
+1. Choose **New project**, name it and start with a part, an assembly or a blank design.
+2. Add a part, then use **Arrange** to rename, move, rotate or duplicate it. Copies keep their orientation.
+3. Press **Ctrl+S** or choose **Download project**. Reopen the `.step3` file to continue arranging components.
+
+Editing is experimental. New designs save positioned meshes, colors, review views and a faceted STEP copy. Sketch history, constraints and motion definitions are excluded. See [format limits](STEP3-FORMAT.md). Store versions may lag the GitHub release.
+
+### WebView SDK 0.3.0
 
 - Discover native parts and saved review views without knowing their IDs in advance.
 - Page through a live model's components and faces, select a face in the browser embed,

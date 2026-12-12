@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createClient} from '../webview-sdk/index.js';
+import {exerciseStudio} from './studio.mjs';
 
 const profile = await mkdtemp(join(import.meta.dirname, 'profile-'));
 const token = randomBytes(32).toString('base64url');
@@ -163,7 +164,16 @@ try {
  assert.deepEqual(report.fitDrawing,report.drawing);
  for(const action of ['emptyFit','malformed','unsupported','rejectDrawingSection','destroyed'])assert.ok(report[action],action);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({chrome:(await call('Browser.getVersion')).product,...report},null,2));
+ await call('Page.navigate',{url:viewer},sessionId);
+ for(let attempt=0;attempt<100;attempt++){
+  const ready=await call('Runtime.evaluate',{expression:'!!document.getElementById("landing-new")?.onclick'},sessionId).catch(()=>null);
+  if(ready?.result.value)break;
+  await new Promise(done=>setTimeout(done,100));
+ }
+ const studio=await call('Runtime.evaluate',{expression:'('+exerciseStudio.toString()+')()',awaitPromise:true,returnByValue:true},sessionId);
+ assert.ok(studio.result.value,studio.exceptionDetails?.exception?.description);
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({chrome:(await call('Browser.getVersion')).product,...report,studio:studio.result.value},null,2));
  await call('Browser.close');
 } finally {
  socket?.close();
