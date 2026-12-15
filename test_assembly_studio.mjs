@@ -30,6 +30,7 @@ test('Studio saves hidden components and rejects malformed geometry and transfor
   const scene = makeMockScene([createParametricPart('box', {name:'Hidden bracket'})]);
   const part = scene.parts[0];
   part.color = new THREE.Color(0x4578bb);
+  part.materialOverride = {name:'Aluminum',densityKgM3:2700};
   part.mesh.visible = false;
   part.mesh.position.set(10, 20, 30);
   part.mesh.rotation.z = Math.PI / 4;
@@ -38,6 +39,8 @@ test('Studio saves hidden components and rejects malformed geometry and transfor
   const design = JSON.parse(JSON.stringify(captureStudio(scene,'Fixture')));
   const [restored] = readStudio(design).parts;
   assert.deepEqual(restored.meta.color, part.color.toArray());
+  assert.deepEqual(restored.meta.materialOverride, part.materialOverride);
+  assert.throws(()=>readStudio({...design,parts:[{...design.parts[0],materialOverride:{name:'bad',densityKgM3:-1}}]}));
   assert.deepEqual(restored.position, [10,20,30]);
   assert.deepEqual(restored.quaternion, part.mesh.quaternion.toArray());
   assert.deepEqual(restored.vertices, part.geometry.attributes.position.array);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {icon} from './ui-icons.mjs';
-import {DFM_PROFILES, runDfmAnalysis, applyDfmHeatmap} from './dfm-analysis.mjs';
+import {DFM_PROFILES, runDfmAnalysis, applyDfmHeatmap, meshBalance} from './dfm-analysis.mjs';
 
 /**
  * Nifty Quick View & Review Helper:
@@ -88,36 +88,27 @@ export class QuickReviewController {
     const target = this.getSelected();
     const parts = target ? [target] : this.scene.parts.filter(p => p.mesh.visible);
     const box = new THREE.Box3();
-    let totalWeight = 0;
-    const com = new THREE.Vector3();
-
-    for (const p of parts) {
-      p.mesh.updateWorldMatrix(true, false);
-      const b = new THREE.Box3().setFromObject(p.mesh);
-      box.union(b);
-      const c = b.getCenter(new THREE.Vector3());
-      const w = Math.max(1e-3, p.stats?.volume || p.stats?.area || 1);
-      com.addScaledVector(c, w);
-      totalWeight += w;
-    }
-    if (totalWeight > 0) com.divideScalar(totalWeight);
+    if (!parts.length || target && !target.mesh.visible) return null;
+    const balance = meshBalance(parts);
+    const com = balance?.point;
+    for (const part of parts) box.expandByObject(part.mesh, true);
 
     const helper = new THREE.Box3Helper(box, 0x38bdf8);
     group.add(helper);
 
-    // 3D Center-of-Mass crosshair
-    const arm = Math.max(3, box.getSize(new THREE.Vector3()).length() * 0.08);
-    const pts = [
-      com.x - arm, com.y, com.z, com.x + arm, com.y, com.z,
-      com.x, com.y - arm, com.z, com.x, com.y + arm, com.z,
-      com.x, com.y, com.z - arm, com.x, com.y, com.z + arm,
-    ];
-    const lineGeom = new THREE.BufferGeometry();
-    lineGeom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const cross = new THREE.LineSegments(lineGeom, new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false }));
-    cross.renderOrder = 98;
-    group.add(cross);
-
+    if (com) {
+      const arm = Math.max(3, box.getSize(new THREE.Vector3()).length() * 0.08);
+      const pts = [
+        com.x - arm, com.y, com.z, com.x + arm, com.y, com.z,
+        com.x, com.y - arm, com.z, com.x, com.y + arm, com.z,
+        com.x, com.y, com.z - arm, com.x, com.y, com.z + arm,
+      ];
+      const lineGeom = new THREE.BufferGeometry();
+      lineGeom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const cross = new THREE.LineSegments(lineGeom, new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false }));
+      cross.renderOrder = 98;
+      group.add(cross);
+    }
     this.scene.scene.add(group);
     this.boundsOverlay = group;
     this.scene.invalidate();
@@ -126,7 +117,8 @@ export class QuickReviewController {
     const size = box.getSize(new THREE.Vector3());
     return {
       sizeMm: [size.x, size.y, size.z].map(v => Number(v.toFixed(2))),
-      comMm: [com.x + origin[0], com.y + origin[1], com.z + origin[2]].map(v => Number(v.toFixed(2))),
+      comMm: com ? com.toArray().map((v,i) => Number((v+origin[i]).toFixed(2))) : null,
+      method: balance?.weighted ? 'Estimated center of mass' : 'Volume centroid · uniform density',
     };
   }
 
@@ -186,7 +178,12 @@ export class QuickReviewController {
     const lines = [`# Design & DFM Review — ${modelName}`, '', `Generated: ${new Date().toISOString()}`, ''];
     if (lastDfm) {
       lines.push(`## DFM Summary (${lastDfm.profileLabel})`, `- **Score:** ${lastDfm.score}/100 (${lastDfm.status})`);
-      lines.push(`- **Bounds:** ${lastDfm.summary.boundsMm.join(' × ')} mm`, `- **Est. Mass:** ${lastDfm.summary.estimatedMassG} g (${lastDfm.summary.material})`, '');
+      const s = lastDfm.summary;
+      lines.push('- **Bounds** '+s.boundsMm.join(' × ')+' mm',
+        '- **Spare X/Y/Z** '+s.envelopeMarginMm.join(' / ')+' mm',
+        '- **Estimated mass** '+(s.estimatedMassG === null ? 'Unavailable' :
+          s.estimatedMassG+' g ('+s.material+', '+s.missingMass+' excluded)'),
+        '- '+s.method, '');
       if (lastDfm.findings.length) {
         lines.push('### Findings');
         for (const f of lastDfm.findings) lines.push(`- **[${f.severity.toUpperCase()}]** ${f.message}`);
@@ -206,7 +203,8 @@ export class QuickReviewController {
  * Inspector Panel UI for Manufacturing DFM Checks & Quick Review Tools.
  */
 export class DfmReviewPanel {
-  constructor(host, { scene, notice, download, getSelected, snapshotPng }) {
+  constructor(host, { scene, notice, download, getSelected, snapshotPng, selectPart }) {
+    this.selectPart = selectPart;
     Object.assign(this, { host, scene, notice, download, getSelected, snapshotPng });
     this.controller = new QuickReviewController(scene, { getSelected });
     this.restoreHeatmap = null;
@@ -240,13 +238,15 @@ export class DfmReviewPanel {
             </select>
           </label>
         </div>
-        <button type="button" class="action-button" data-dfm="run">Run DFM &amp; Mass Analysis</button>
+        <label>Override density (kg/m³)<input data-dfm="density" type="number" step="any" placeholder="Component or process default"></label>
+        <button type="button" class="action-button" data-dfm="run">Analyze parts</button>
         <div class="mech-actions">
           <button type="button" class="quiet-button" data-dfm="map-overhang">Overhang map</button>
           <button type="button" class="quiet-button" data-dfm="map-draft">Draft / Undercut</button>
           <button type="button" class="quiet-button" data-dfm="map-clear">Clear map</button>
         </div>
-        <div data-dfm="summary" class="hint" role="status">Choose a manufacturing process and click Run DFM Analysis.</div>
+        <div data-dfm="summary" class="hint" role="status">Choose a process and analyze visible parts.</div>
+        <div data-dfm="ranking"></div>
         <ul data-dfm="findings" class="ecad-diagnostics"></ul>
         <button type="button" class="quiet-button" data-dfm="export-json" disabled>Download DFM report (.json)</button>
       </div>
@@ -305,6 +305,7 @@ export class DfmReviewPanel {
     this.$r('snap-png').prepend(icon('camera'));
     this.$r('export-md').prepend(icon('export'));
 
+    for (const key of ['profile','axis','scope','density']) this.$d(key).oninput = () => this.resetResults();
     this.$d('run').onclick = () => this.runAnalysis();
     this.$d('map-overhang').onclick = () => this.showHeatmap('overhang');
     this.$d('map-draft').onclick = () => this.showHeatmap('draft');
@@ -323,13 +324,11 @@ export class DfmReviewPanel {
       };
     }
 
-    let boundsOn = false;
     this.$r('toggle-bounds').onclick = () => {
-      boundsOn = !boundsOn;
-      const info = this.controller.setBoundsAndComOverlay(boundsOn);
-      this.$r('toggle-bounds').setAttribute('aria-pressed', String(boundsOn));
+      const info = this.controller.setBoundsAndComOverlay(!this.controller.boundsOverlay);
+      this.$r('toggle-bounds').setAttribute('aria-pressed', String(!!info));
       this.$r('bounds-info').textContent = info
-        ? `Bounds: ${info.sizeMm.join(' × ')} mm · COM: (${info.comMm.join(', ')}) mm`
+        ? 'Bounds · '+info.sizeMm.join(' × ')+' mm\n'+(info.comMm ? info.method+' · ('+info.comMm.join(', ')+') mm' : 'Center unavailable for open or zero-volume geometry')
         : '';
     };
 
@@ -361,11 +360,49 @@ export class DfmReviewPanel {
     };
   }
 
+  resetResults() {
+    this.clearHeatmap();
+    this.lastDfm = null;
+    this.$d('export-json').disabled = true;
+    this.$d('summary').textContent = 'Analyze parts for a current snapshot.';
+    this.$d('ranking').replaceChildren();
+    this.$d('findings').replaceChildren();
+    if (this.controller.boundsOverlay) this.$r('toggle-bounds').click();
+  }
+
+  showMassShares(report) {
+    const ranking = this.$d('ranking');
+    const sorted = report.parts.filter(p => p.massShare !== null).sort((a,b)=>b.massG-a.massG);
+    if (!sorted.length) return;
+    ranking.textContent = 'Mass share · '+(sorted.length>10 ? 'top 10 components' : 'select a component');
+    for (const row of sorted.slice(0,10)) {
+      const part = this.scene.parts.find(p => p.id === row.id);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.title = row.name+' · '+row.densityKgM3+' kg/m³ · '+row.densitySource;
+      const label = document.createElement('span');
+      label.textContent = row.name;
+      const bar = document.createElement('progress');
+      bar.value = row.massShare;
+      bar.setAttribute('aria-label','Share of estimated mass');
+      button.append(label,row.massG.toFixed(2)+' g · '+(100*row.massShare).toFixed(1)+'%',bar);
+      button.onclick = () => {
+        if (!part?.mesh.visible || !this.scene.parts.includes(part)) return this.notice('Run analysis again.',true);
+        this.selectPart(part);
+      };
+      ranking.append(button);
+    }
+  }
+
   runAnalysis() {
+    this.resetResults();
     try {
       this.clearHeatmap();
       const targetPart = this.$d('scope').value === 'selected' ? this.getSelected() : null;
+      if (this.$d('scope').value === 'selected' && !targetPart) throw Error('Select a visible component first.');
+      const input = this.$d('density');
       const report = runDfmAnalysis(this.scene, {
+        densityKgM3: input.value || input.validity.badInput ? input.valueAsNumber : null,
         profileId: this.$d('profile').value,
         pullAxis: this.$d('axis').value,
         targetPart,
@@ -374,14 +411,22 @@ export class DfmReviewPanel {
       this.$d('export-json').disabled = false;
       const s = report.summary;
       const bits = [
+        `Snapshot · ${s.partsAnalyzed} part(s) · ${report.profileLabel}`,
         `Score: ${report.score}/100 (${report.status})`,
         `Bounds: ${s.boundsMm.join(' × ')} mm`,
-        `Vol: ${s.totalVolumeCm3} cm³ · Est. Mass: ${s.estimatedMassG} g`,
-        s.minWallMm != null ? `Walls: ${s.minWallMm}–${s.maxWallMm} mm` : null,
+        'Spare X/Y/Z · '+s.envelopeMarginMm.join(' / ')+' mm',
+        'Volume · '+s.totalVolumeCm3+' cm³',
+        s.estimatedMassG === null ? 'Mass unavailable' : (s.missingMass ? 'Partial' : 'Estimated')+' mass · '+s.estimatedMassG+' g',
+        s.missingMass ? s.missingMass+' part(s) excluded from mass' : null,
+        s.assumedDensity ? s.assumedDensity+' using '+DFM_PROFILES[report.profile].defaultMaterial : null,
+        s.sampledParts ? 'Sampled surface areas · '+s.sampledParts+' parts' : null,
+        s.closestSeparatedBoxes ? 'Closest separated boxes · '+s.closestSeparatedBoxes.distanceMm+' mm' : null,
+        s.minWallMm != null ? `Sampled walls: ${s.minWallMm}–${s.maxWallMm} mm` : null,
         s.buyToFlyRatio != null ? `Buy-to-fly: ${s.buyToFlyRatio}:1` : null,
         s.estPrintMinutes != null ? `Est. FDM print: ~${s.estPrintMinutes} min` : null,
       ].filter(Boolean);
-      this.$d('summary').textContent = bits.join(' · ');
+      this.$d('summary').textContent = bits.join('\n');
+      this.showMassShares(report);
 
       const list = this.$d('findings');
       list.replaceChildren();

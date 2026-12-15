@@ -1,3 +1,4 @@
+import {DrawingMeasure} from './drawing-measure.mjs'
 import {icon} from './ui-icons.mjs';
 import {ViewAnnotations} from './annotations.mjs';
 const extensions = new Set(['pdf', 'svg', 'png', 'jpg', 'jpeg', 'dxf'])
@@ -54,6 +55,7 @@ export function parseDxf(source) {
   const rows = source.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)
   if (rows.at(-1) === '') rows.pop()
   if (rows.length % 2) throw new Error('DXF contains an incomplete group pair')
+  let header=false, insunits=0, readUnits=false
   let inEntities = false
   let expectingSection = false
   let sawEntities = false
@@ -104,8 +106,11 @@ export function parseDxf(source) {
     if (!/^\d{1,4}$/.test(codeText)) throw new Error('DXF contains an invalid group code')
     const code = Number(codeText)
     const value = rows[offset + 1].trim()
+    if (header && readUnits && code===70) insunits=Number(value)
+    readUnits=header && code===9 && value==='$INSUNITS'
     if (expectingSection) {
       if (code !== 2) throw new Error('DXF section has no name')
+      header=value==='HEADER'
       inEntities = value === 'ENTITIES'
       sawEntities ||= inEntities
       expectingSection = false
@@ -114,6 +119,7 @@ export function parseDxf(source) {
       expectingSection = true
     } else if (code === 0 && (value === 'ENDSEC' || value === 'EOF')) {
       finish()
+      header=false
       if (legacy) increment(omitted, 'POLYLINE')
       legacy = null
       inEntities = false
@@ -127,7 +133,7 @@ export function parseDxf(source) {
   finish()
   if (legacy) increment(omitted, 'POLYLINE')
   if (!sawEntities) throw new Error('DXF contains no ENTITIES section')
-  return { shapes, layers: [...new Set(shapes.map(shape => shape.layer))], omitted, simplified }
+  return { insunits, shapes, layers: [...new Set(shapes.map(shape => shape.layer))], omitted, simplified }
 }
 
 function boundsOf(shapes) {
@@ -304,8 +310,10 @@ export class DrawingViewer {
     this.hoverLabel.hidden = true
     root.append(main, this.status, this.hoverLabel, annotationToolbar)
     container.append(root)
+    this.measure = new DrawingMeasure(this,document.getElementById('measure'))
+    annotationButton.addEventListener('click',()=>this.measure.toggle(false),true)
     this.bindNavigation()
-    this.resize = new ResizeObserver(() => { if (this.canvas && this.fitted) this.fit() })
+    this.resize = new ResizeObserver(() => { if (this.canvas && this.fitted) this.fit(); else this.measure.paint() })
     this.resize.observe(this.stage)
     this.close()
   }
@@ -435,7 +443,8 @@ export class DrawingViewer {
     if (revision !== this.renderRevision) return
     const changedSize = !this.canvas || this.canvas.width !== canvas.width || this.canvas.height !== canvas.height
     const page = this.pdf ? this.pages.value : 'drawing'
-    if (this.renderedPage !== page) {
+    const changedPage=this.renderedPage !== page
+    if (changedPage) {
       if (this.renderedPage) this.pageAnnotations.set(this.renderedPage, this.annotations.snapshot())
       this.renderedPage = page
       this.annotations.reset(this.pageAnnotations.get(page))
@@ -462,6 +471,7 @@ export class DrawingViewer {
       this.hitLayer = svg
     }
     this.stage.replaceChildren(...layers, this.overlay)
+    this.measure.attach(changedPage)
     if (fit || this.fitted || changedSize) this.fit()
     else this.transform()
     this.annotations.render()
@@ -478,13 +488,16 @@ export class DrawingViewer {
         event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2)
     }, { passive: false })
     this.stage.addEventListener('pointerdown', event => {
-      if (!this.canvas || event.button !== 0 || this.annotations.active) return
+      if (!this.canvas || ![0,1].includes(event.button) || this.annotations.active) return
+      event.preventDefault()
+      if (this.measure.active && event.button===0) return this.measure.pick(event,true)
       this.clearHover()
       this.stage.setPointerCapture(event.pointerId)
       this.drag = { id: event.pointerId, x: event.clientX - this.x, y: event.clientY - this.y }
     })
     this.stage.addEventListener('pointermove', event => {
       if (this.drag?.id !== event.pointerId) {
+        if (this.measure.active) return this.measure.pick(event,false)
         const target = !event.buttons && !this.annotations.active ? event.target.closest('[data-dxf-entity]') : null
         if (target === this.hovered) return
         this.clearHover()
@@ -505,7 +518,7 @@ export class DrawingViewer {
       this.transform()
     })
     this.stage.addEventListener('lostpointercapture', () => { this.drag = null })
-    this.stage.addEventListener('pointerleave', () => this.clearHover())
+    this.stage.addEventListener('pointerleave', () => {this.clearHover();this.measure.paint()})
     this.stage.addEventListener('keydown', event => {
       if (!this.canvas) return
       const pan = { ArrowRight: [-28, 0], ArrowLeft: [28, 0], ArrowUp: [0, 28], ArrowDown: [0, -28] }[event.key]
@@ -548,6 +561,7 @@ export class DrawingViewer {
     const transform = 'translate(calc(-50% + ' + this.x + 'px), calc(-50% + ' + this.y + 'px)) scale(' + this.zoom + ')'
     this.canvas.style.transform = this.overlay.style.transform = transform
     if (this.hitLayer) this.hitLayer.style.transform = transform
+    this.measure.paint()
     if (this.worldBounds) {
       const { x, y, width, height } = this.worldBounds
       const pxPerUnit = Math.min(this.canvas.width / width, this.canvas.height / height) * this.zoom
@@ -613,6 +627,8 @@ export class DrawingViewer {
   }
 
   close() {
+    this.measure.toggle(false)
+    this.measure.items=null
     this.revision++
     this.renderRevision++
     this.renderTask?.cancel()

@@ -14,9 +14,36 @@ can view STEP meshes and drawings. Native solid modeling and exact geometric
 queries use a separate local FreeCAD runtime. Review engineering results before
 using them in design or manufacturing decisions.
 
-## [Version 0.2.14](https://github.com/wayri/step3-cad/releases/tag/v0.2.14)
+## Measure a drawing
 
-[Chrome](https://chromewebstore.google.com/detail/cpbagpgkkonncpljllbpcboimhcjechj) · [Firefox](https://addons.mozilla.org/firefox/addon/step1-cad-viewer/) · [Offline workspace](https://github.com/wayri/step3-cad/releases/download/v0.2.14/step3-cad-v0.2.14-offline.zip)
+Open a drawing and press **M** or use the ruler on the right. Choose a mode in the bottom bar. Middle-drag to pan, scroll to zoom and press Esc to stop measuring.
+
+| Mode | Pick |
+| --- | --- |
+| Distance and X/Y offsets | Two points |
+| Edge length, radius or diameter | An edge, circle or arc as applicable |
+| Annular ring | Two concentric circles for inner/outer diameters, radial width and annular area |
+| Parallel width | Two parallel straight edges for perpendicular spacing between their supporting lines |
+| Angle | Three points with the vertex second |
+| Calibrate | Enter a known distance in mm and pick its two ends |
+
+DXF auto snap finds centers, corners, edge projections, midpoints, arc endpoints, quadrants, nearby straight-line intersections and perpendicular feet. Use the snap menu to restrict targets or pick freely. Hidden layers, text, omitted and simplified entities are excluded. Supported DXF insertion units are converted to your display units. **du** means unscaled drawing units.
+
+PDF, SVG and images use rendered pixels and manual picks for distance and angle. Calibrate against a known dimension on each page before estimating physical lengths. Check the scale in the region of interest. Dimensions are temporary and separate from exported annotations.
+
+## Updates and assembly analysis
+
+**Help → About** shows the installed build. Store installations follow the browser's update settings. Close saved viewer tabs to let a pending update finish. Local and unpacked builds can check GitHub manually or opt into daily checks while open. Those checks only read public release metadata.
+
+For automatic installation in a clean HTTPS clone of this repository, use `python -B update_workspace.py` instead of `python -B server.py`. This opts into running the latest official release on startup. It only fast-forwards main to a stable release commit. It skips modified workspaces and flagged runtime changes. ZIP installations still require a manual download. Back up projects before upgrading.
+
+**DFM & Review → Analyze parts** ranks components by estimated mass. Select a row to highlight it. The calculation uses assigned or imported density, falling back to the process default. An explicit density overrides all parts in scope. Open surfaces are excluded. Negative X/Y/Z margins indicate that the current orientation exceeds the process envelope. Bounding boxes only screen for possible interference.
+
+**Quick Review → Show Bounds & COM** uses mesh tetrahedra. The marker uses a uniform density when any density is missing. Open meshes have no marker. Rerun the checks after moving parts.
+
+## [Version 0.2.15](https://github.com/wayri/step3-cad/releases/tag/v0.2.15)
+
+[Chrome](https://chromewebstore.google.com/detail/cpbagpgkkonncpljllbpcboimhcjechj) · [Firefox](https://addons.mozilla.org/firefox/addon/step1-cad-viewer/) · [Offline workspace](https://github.com/wayri/step3-cad/releases/download/v0.2.15/step3-cad-v0.2.15-offline.zip)
 
 ![New project templates in step3 CAD](docs/assets/new-project.png)
 

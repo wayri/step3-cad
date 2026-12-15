@@ -43,7 +43,8 @@ def archive(path, view_name):
 class WebViewApiTests(unittest.TestCase):
     def test_requires_explicit_opt_in_and_valid_startup_configuration(self):
         server = SimpleNamespace(server_address=('127.0.0.1', 8769), server_port=8769)
-        with patch.dict('os.environ', {TOKEN_ENV: TOKEN}):
+        # Avoid clearing unrelated process variables, including empty Git settings on Windows.
+        with patch('webview_api.os', environ={TOKEN_ENV: TOKEN}):
             self.assertIsNone(settings(server))
             self.assertIsNotNone(settings(server, '--webview-api'))
             for options in (('--webview-job', JOB_ID),
@@ -56,7 +57,7 @@ class WebViewApiTests(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 settings(external, '--webview-api')
         for token in ('', 'short-token', '!' * 43):
-            with patch.dict('os.environ', {TOKEN_ENV: token}), redirect_stderr(StringIO()) as error:
+            with patch('webview_api.os', environ={TOKEN_ENV: token}), redirect_stderr(StringIO()) as error:
                 with self.assertRaises(SystemExit):
                     settings(server, '--webview-api')
                 if token:
@@ -69,7 +70,7 @@ class WebViewApiTests(unittest.TestCase):
             archive(fixture, 'Connector fit')
             archive(large, 'x' * WEBVIEW_RESULT_LIMIT)
             with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
-                with patch.dict('os.environ', {TOKEN_ENV: TOKEN}):
+                with patch('webview_api.os', environ={TOKEN_ENV: TOKEN}):
                     server.webview_api = settings(server, '--webview-api', '--webview-job', JOB_ID,
                                                   '--webview-project', f'fixture={fixture}',
                                                   '--webview-project', f'large={large}')

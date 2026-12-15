@@ -1,5 +1,35 @@
 import * as THREE from 'three';
 import {checkAssemblyInterferences} from './assembly-studio.mjs';
+import {partMass} from './mass-properties.mjs';
+
+// Integrate signed tetrahedra relative to a nearby vertex, then apply the
+// component placement. Do not substitute a box midpoint for missing volume.
+export function meshBalance(parts) {
+  const sum = new THREE.Vector3();
+  const densities = parts.map(part => partMass(part).densityKgM3);
+  const weighted = densities.every(value => value !== null);
+  let weight = 0;
+  for (const [i, part] of parts.entries()) {
+    if (part.stats?.closed === false || !(part.stats?.volume > 0)) return null;
+    const pos = part.geometry.attributes.position, idx = part.geometry.index;
+    const origin = new THREE.Vector3().fromBufferAttribute(pos, 0);
+    const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), cross = a.clone(), moment = a.clone();
+    const vertex = (v,j) => v.fromBufferAttribute(pos,idx ? idx.getX(j) : j).sub(origin);
+    let volume6 = 0;
+    for (let j=0; j<(idx?.count ?? pos.count); j+=3) {
+      vertex(a,j); vertex(b,j+1); vertex(c,j+2);
+      const v = a.dot(cross.crossVectors(b,c));
+      volume6 += v;
+      moment.addScaledVector(a.add(b).add(c),v);
+    }
+    if (!Number.isFinite(volume6) || Math.abs(volume6)<1e-12) return null;
+    part.mesh.updateWorldMatrix(true,false);
+    const w = part.stats.volume * (weighted ? densities[i] : 1);
+    sum.addScaledVector(moment.divideScalar(4*volume6).add(origin).applyMatrix4(part.mesh.matrixWorld),w);
+    weight += w;
+  }
+  return weight ? {point:sum.divideScalar(weight), weighted} : null;
+}
 
 export const DFM_PROFILES = {
   fdm: {
@@ -74,8 +104,6 @@ function sampleWallThicknesses(part, maxSamples = 20) {
   const triCount = idx ? idx.count / 3 : pos.count / 3;
   if (triCount < 4) return [];
 
-  const origSide = part.material.side;
-  part.material.side = THREE.DoubleSide;
   part.mesh.updateWorldMatrix(true, false);
 
   const step = Math.max(1, Math.floor(triCount / maxSamples));
@@ -100,16 +128,22 @@ function sampleWallThicknesses(part, maxSamples = 20) {
     n.normalize();
 
     const centroid = a.clone().add(b).add(c).multiplyScalar(1 / 3);
-    const startLocal = centroid.clone().addScaledVector(n, -1e-3);
-    const worldStart = startLocal.applyMatrix4(part.mesh.matrixWorld);
+    const worldStart = centroid.applyMatrix4(part.mesh.matrixWorld);
     const worldDir = n.clone().negate().transformDirection(part.mesh.matrixWorld).normalize();
     raycaster.set(worldStart, worldDir);
     const hits = [];
-    part.mesh.raycast(raycaster, hits);
-    const exit = hits.find(h => h.distance > 1e-3);
-    if (exit) samples.push(exit.distance);
+    const side = part.material.side;
+    try {
+      part.material.side = THREE.DoubleSide;
+      part.mesh.raycast(raycaster, hits);
+    } finally {
+      part.material.side = side;
+    }
+    // Mesh.raycast returns triangle order, not distance order.
+    let nearest = Infinity;
+    for (const hit of hits) if (hit.distance >= raycaster.near) nearest = Math.min(nearest,hit.distance);
+    if (Number.isFinite(nearest)) samples.push(nearest);
   }
-  part.material.side = origSide;
   return samples;
 }
 
@@ -127,7 +161,11 @@ export function runDfmAnalysis(scene, {
   const parts = targetPart ? [targetPart] : (scene.parts || []).filter(p => p.mesh.visible);
   if (!parts.length) throw Error('No visible parts to analyze.');
 
-  const density = Number(densityKgM3) > 0 ? Number(densityKgM3) : profile.defaultDensityKgM3;
+  if (scene.explosion) throw Error('Collapse the exploded view before checking the assembly.');
+  if (targetPart && (!scene.parts.includes(targetPart) || !targetPart.mesh.visible)) throw Error('Select a visible component.');
+  if (densityKgM3 !== null && (!Number.isFinite(densityKgM3) || densityKgM3 <= 0 || densityKgM3 > 1e6))
+    throw Error('Density must be greater than 0 and at most 1,000,000 kg/m³.');
+  let massGrams = 0, missingMass = 0, assumedDensity = 0;
   const findings = [];
   const partReports = [];
   const totalBox = new THREE.Box3();
@@ -146,7 +184,7 @@ export function runDfmAnalysis(scene, {
 
   for (const part of parts) {
     part.mesh.updateWorldMatrix(true, false);
-    const box = new THREE.Box3().setFromObject(part.mesh);
+    const box = new THREE.Box3().setFromObject(part.mesh,true);
     totalBox.union(box);
     const size = box.getSize(new THREE.Vector3());
     const pos = part.geometry.attributes.position;
@@ -205,7 +243,16 @@ export function runDfmAnalysis(scene, {
       globalMaxWall = Math.max(globalMaxWall, maxWall);
     }
 
-    const vol = part.stats?.volume ?? null;
+    const material = partMass(part);
+    const vol = part.stats?.closed === false ? null : material.volumeMm3;
+    const density = densityKgM3 ?? material.densityKgM3 ?? profile.defaultDensityKgM3;
+    const source = densityKgM3 !== null ? 'custom' : material.densityKgM3 === null ? 'profile' : 'component';
+    const grams = vol === null ? null : vol * density / 1e6;
+    if (grams === null) missingMass++;
+    else {
+      massGrams += grams;
+      if (source === 'profile') assumedDensity++;
+    }
     if (vol !== null) totalVolumeMm3 += vol;
     totalAreaMm2 += areaMm2;
     totalOverhangAreaMm2 += overhangArea;
@@ -240,6 +287,8 @@ export function runDfmAnalysis(scene, {
     }
 
     partReports.push({
+      id: part.id, massG: grams, densityKgM3: density, densitySource: source,
+      sampled: stride > 1,
       name: part.name,
       closed: part.stats?.closed !== false,
       sizeMm: [Number(size.x.toFixed(2)), Number(size.y.toFixed(2)), Number(size.z.toFixed(2))],
@@ -271,14 +320,14 @@ export function runDfmAnalysis(scene, {
   const interferenceCheck = parts.length > 1 ? checkAssemblyInterferences(scene) : { interferences: [], checkedPairs: 0, minPositive: null };
   if (interferenceCheck.interferences.length) {
     findings.push({
-      severity: 'error',
-      code: 'INTERFERENCE',
+      severity: 'warn',
+      code: 'BOX_OVERLAP',
       part: 'Assembly',
-      message: `${interferenceCheck.interferences.length} overlapping part pair(s) detected in assembly.`,
+      message: `${interferenceCheck.interferences.length} bounding-box overlaps. Verify actual contact with solid geometry.`,
     });
   }
 
-  const massGrams = (totalVolumeMm3 * density) / 1e6; // mm^3 * kg/m^3 / 1e6 = grams
+  for (const row of partReports) row.massShare = massGrams && row.massG !== null ? row.massG / massGrams : null;
   const stockVolumeMm3 = Math.max(1e-6, envSize.x * envSize.y * envSize.z);
   const buyToFly = totalVolumeMm3 > 0 ? stockVolumeMm3 / totalVolumeMm3 : null;
   // Rough FDM print-time estimate at ~10 cm^3/hr effective extrusion rate
@@ -293,16 +342,22 @@ export function runDfmAnalysis(scene, {
     profileLabel: profile.label,
     pullAxis,
     score,
-    status: errorCount > 0 ? 'Needs fixes' : warnCount > 0 ? 'Review warnings' : 'Ready for manufacture',
+    status: errorCount > 0 ? 'Needs fixes' : warnCount > 0 ? 'Review warnings' : 'No issues flagged',
     summary: {
       partsAnalyzed: parts.length,
+      envelopeMarginMm: envDims.map((v,i) => Number((profile.envelopeMm[i]-v).toFixed(3))),
+      missingMass, assumedDensity, sampledParts: partReports.filter(row => row.sampled).length,
+      boxPairsChecked: interferenceCheck.checkedPairs,
+      closestSeparatedBoxes: interferenceCheck.minPositive,
+      method: 'Mesh screening. Box overlap is not proof of interference. Mass shares use known volumes only.',
       boundsMm: envDims.map(v => Number(v.toFixed(2))),
       envelopeMm: profile.envelopeMm,
       exceedsEnvelope,
       totalVolumeCm3: Number((totalVolumeMm3 / 1000).toFixed(3)),
       totalAreaCm2: Number((totalAreaMm2 / 100).toFixed(2)),
-      estimatedMassG: Number(massGrams.toFixed(2)),
-      material: profile.defaultMaterial,
+      estimatedMassG: missingMass === parts.length ? null : Number(massGrams.toFixed(3)),
+      material: densityKgM3 !== null ? `Custom ${densityKgM3} kg/m³` :
+        assumedDensity === parts.length ? profile.defaultMaterial : 'Per-component densities with profile fallback',
       buyToFlyRatio: buyToFly !== null ? Number(buyToFly.toFixed(2)) : null,
       estPrintMinutes,
       minWallMm: Number.isFinite(globalMinWall) ? Number(globalMinWall.toFixed(3)) : null,
@@ -354,7 +409,7 @@ export function applyDfmHeatmap(scene, { mode = 'overhang', pullAxis = 'Z', over
     }
 
     part.mesh.updateWorldMatrix(true, false);
-    const box = new THREE.Box3().setFromObject(part.mesh);
+    const box = new THREE.Box3().setFromObject(part.mesh,true);
     const minZWorld = box.min.dot(pull);
     const triCount = idx ? idx.count / 3 : pos.count / 3;
 

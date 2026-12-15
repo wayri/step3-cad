@@ -9,6 +9,52 @@ const {createParametricPart} = await import('./assembly-studio.mjs');
 const {runDfmAnalysis, applyDfmHeatmap} = await import('./dfm-analysis.mjs');
 const {QuickReviewController} = await import('./quick-review.mjs');
 
+test('Wall rays take the nearest exit and always restore the display material', () => {
+  const scene = makeMockScene([createParametricPart('box',{width:10,depth:10,height:2})]);
+  const part = scene.parts[0], side = part.material.side;
+  part.mesh.raycast = (ray,hits) => hits.push({distance:5},{distance:0},{distance:2});
+  assert.equal(runDfmAnalysis(scene).summary.minWallMm,2);
+  part.mesh.raycast = () => { throw Error('sample failed'); };
+  assert.throws(()=>runDfmAnalysis(scene),/sample failed/);
+  assert.equal(part.material.side,side);
+});
+
+test('Asymmetric solid uses a transformed volume centroid, not the box center', () => {
+  const scene = makeMockScene([{positions:new Float32Array([0,0,0,4,0,0,0,8,0,0,0,12]),
+    index:new Uint32Array([0,2,1,0,1,3,1,2,3,2,0,3]),stats:{closed:true,volume:64}}]);
+  scene.origin=[100,200,300];
+  scene.parts[0].mesh.rotation.z=Math.PI/2;
+  scene.parts[0].mesh.position.x=10;
+  const ctrl = new QuickReviewController(scene);
+  assert.deepEqual(ctrl.setBoundsAndComOverlay(true).comMm,[108,201,303]);
+  scene.parts[0].stats.closed=false;
+  assert.equal(ctrl.setBoundsAndComOverlay(true).comMm,null);
+});
+
+test('Mixed densities, scope, custom mass and signed process margins', () => {
+  const scene = makeMockScene([0,1].map(i=>createParametricPart('box',{name:'Box '+i,width:10,depth:10,height:10})));
+  scene.selected=null;
+  scene.parts[1].mesh.position.x=20;
+  scene.parts[0].materialOverride={densityKgM3:1000};
+  scene.parts[1].cadMaterial={densityKgM3:3000};
+  const ctrl = new QuickReviewController(scene);
+  const info=ctrl.setBoundsAndComOverlay(true);
+  assert.equal(info.comMm[0],15);
+  const report=runDfmAnalysis(scene);
+  assert.equal(report.summary.estimatedMassG,4);
+  assert.equal(report.parts[1].massShare,0.75);
+  assert.equal(report.summary.closestSeparatedBoxes.distanceMm,10);
+  assert.deepEqual(report.summary.envelopeMarginMm,[220,240,240]);
+  scene.parts[1].mesh.position.x=300;
+  assert.equal(runDfmAnalysis(scene).summary.envelopeMarginMm[0],-60);
+  scene.parts[1].mesh.visible=false;
+  assert.equal(runDfmAnalysis(scene,{densityKgM3:2700}).summary.estimatedMassG,2.7);
+  assert.throws(()=>runDfmAnalysis(scene,{targetPart:scene.parts[1]}));
+  assert.throws(()=>runDfmAnalysis(scene,{densityKgM3:0}));
+  scene.parts[0].stats.closed=false;
+  assert.equal(runDfmAnalysis(scene).summary.estimatedMassG,null);
+});
+
 function makeMockScene(partDefs) {
   const root = new THREE.Group();
   const threeScene = new THREE.Scene();

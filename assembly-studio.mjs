@@ -461,6 +461,7 @@ export function captureStudio(scene, name) {
     version: 1, name, origin: scene.origin,
     parts: scene.parts.map(part => ({
       name: part.name, color: part.color.toArray(),
+      materialOverride: part.materialOverride && {name:part.materialOverride.name,densityKgM3:part.materialOverride.densityKgM3},
       positions: Array.from(part.geometry.attributes.position.array),
       index: Array.from(part.geometry.index.array),
       position: part.mesh.position.toArray(), quaternion: part.mesh.quaternion.toArray(),
@@ -478,6 +479,9 @@ export function validateStudio(data) {
   let triangles = 0;
   for (const part of data.parts) {
     const {name, color, position, quaternion, positions, index} = part || {};
+    const material = part?.materialOverride;
+    if (material !== undefined && (typeof material?.name !== 'string' || material.name.length > 160 ||
+        !Number.isFinite(material.densityKgM3) || material.densityKgM3 <= 0 || material.densityKgM3 > 1e6)) throw invalid();
     if (typeof name !== 'string' || name.length > 512 || !vector(color, 3) ||
         !vector(position, 3) || !vector(quaternion, 4) || Math.abs(Math.hypot(...quaternion) - 1) > 1e-5 ||
         !Array.isArray(positions) || positions.length < 9 || positions.length % 3 ||
@@ -490,9 +494,9 @@ export function validateStudio(data) {
 
 export function readStudio(data) {
   validateStudio(data);
-  const parts = data.parts.map(({name, color, position, quaternion, positions, index}, id) => {
+  const parts = data.parts.map(({name, color, position, quaternion, positions, index, materialOverride}, id) => {
     const vertices = Float32Array.from(positions), indices = Uint32Array.from(index);
-    return {meta: {id, name, color, stats: {...meshStats(vertices, indices), exact: false}},
+    return {meta: {id, name, color, materialOverride, stats: {...meshStats(vertices, indices), exact: false}},
       vertices, indices, position, quaternion};
   });
   return {parts, origin: data.origin, name: data.name};
@@ -1363,6 +1367,7 @@ export class AssemblyStudioPanel {
     const copyDef = {
       objectId: `${part.objectId || 'part'}-copy-${Date.now().toString(36)}`,
       name: `${part.name} (Copy)`,
+      materialOverride: part.materialOverride && {...part.materialOverride},
       color: [part.color.r, part.color.g, part.color.b],
       positions: pos.map((v, i) => v + this.scene.origin[i % 3]),
       index: idx,

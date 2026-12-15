@@ -71,6 +71,17 @@ body.light{--axis-x:#bd5151;--axis-y:#287b50}
 .drawing-main{display:flex;flex:1;min-height:0;overflow:hidden}
 .drawing-stage{position:relative;flex:1;min-width:0;overflow:hidden;background:var(--bg);touch-action:none;cursor:grab;outline-offset:-3px}
 .drawing-stage:active{cursor:grabbing}
+.drawing-active #right-ribbon > :not(#measure){display:none}
+.drawing-active #measure[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
+.drawing-stage.measuring,.drawing-stage.measuring *{cursor:crosshair}
+.dimension-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;stroke:#ffac24;stroke-width:2;fill:none;filter:drop-shadow(0 1px 1px #19242d)}
+.dimension-overlay circle{fill:#19242d}
+.dimension-overlay rect{stroke:#39cfff}
+.sheet-measure{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-top:1px solid var(--line);background:var(--chrome);font-size:12px}
+.sheet-measure :is(select,input,button){background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;height:30px;padding:0 8px;font:inherit}
+.sheet-measure input{width:108px}
+.sheet-measure output{flex:1 1 180px;font-variant-numeric:tabular-nums;padding:0 6px}
+.sheet-measure button:hover{color:var(--accent);background:var(--accent-bg)}
 .drawing-stage canvas{position:absolute;left:50%;top:50%;transform-origin:center;max-width:none;max-height:none;}
 .drawing-stage canvas:first-child {background:white;box-shadow:var(--shadow);outline:1px solid var(--line)}
 .drawing-layers{width:190px;flex-shrink:0;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:12px;font-size:11px}
@@ -382,3 +393,14 @@ body.light { --geometry-hover:#a74a00; }
 
 .assembly-studio-panel [data-asm="extracted-points"]{width:100%;resize:vertical;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:5px;padding:8px;font:11px/1.45 monospace}
 #face-actions {margin-top:14px}
+#updates {padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--raised)}
+#update-choice {display:flex;align-items:center;gap:6px}
+#update-check {width:auto;padding-inline:12px;margin-right:10px}
+#update-link {color:var(--accent)}
+#help-toggle.update-ready {box-shadow:inset 0 -3px var(--accent);color:var(--accent)}
+[data-dfm="summary"],[data-rev="bounds-info"] {white-space:pre-line;line-height:1.7}
+[data-dfm="ranking"] {display:grid;gap:4px;font-size:11px;color:var(--muted)}
+[data-dfm="ranking"] button {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:7px;text-align:left;color:var(--ink);border-radius:5px;background:var(--raised);font-variant-numeric:tabular-nums}
+[data-dfm="ranking"] button:hover {background:var(--accent-bg)}
+[data-dfm="ranking"] span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-dfm="ranking"] progress {grid-column:1/-1;width:100%;height:5px;accent-color:var(--accent)}

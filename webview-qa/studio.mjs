@@ -9,6 +9,10 @@ export async function exerciseStudio() {
   throw Error(label+' '+$('notice')?.textContent+' '+$('filename')?.textContent);
  };
  await wait(()=>$('landing-new')?.onclick,'Initialization');
+ $('help-toggle').click();
+ $('help-about').click();
+ if (!$('updates').getClientRects().length || $('update-auto').checked) throw Error('Unexpected update controls '+[location.pathname,$('updates').hidden,$('help-dialog').open,$('help-product').hidden,$('update-auto').checked,typeof $('help-about').onclick]);
+ $('help-close').click();
  $('landing-new').click();
  $('new-project-name').value='Fixture';
  $('new-project-assembly').click();
@@ -52,5 +56,64 @@ export async function exerciseStudio() {
  field('selected-part').dispatchEvent(new Event('change'));
  const values=[field('part-name').value,field('tx').value,field('rz').value];
  if(values.join()!=='Mount,12,35')throw Error('Unexpected placement '+values);
- return {values,bytes:archive.size};
+ $('dfm-review-mode').click();
+ const dfm=name=>document.querySelector('[data-dfm="'+name+'"]');
+ dfm('density').value='2700';
+ dfm('run').click();
+ await wait(()=>dfm('ranking').childElementCount>1,'Mass distribution');
+ const row=dfm('ranking').querySelector('button');
+ row.click();
+ if ($('selected-name').textContent!==row.querySelector('span').textContent) throw Error('Analysis selection failed');
+ if (!dfm('summary').textContent.includes('Spare X/Y/Z')) throw Error('Missing envelope margins');
+ dfm('density').value='-1';
+ dfm('run').click();
+ if (!dfm('export-json').disabled || dfm('ranking').childElementCount) throw Error('Stale analysis');
+ const bytes=archive.size;
+ URL.createObjectURL=original;
+ const dxf=[0,'SECTION',2,'HEADER',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES',
+   0,'CIRCLE',10,0,20,0,40,10,0,'CIRCLE',8,'inner',10,0,20,0,40,7,
+   0,'LINE',10,-20,20,-15,11,20,21,-15,0,'LINE',10,-20,20,15,11,20,21,15,0,'ENDSEC',0,'EOF'].join('\n');
+ const loadDrawing=(name,content)=>{
+  const files=new DataTransfer();
+  files.items.add(new File([content],name));
+  $('file').files=files.files;
+  $('file').dispatchEvent(new Event('change'));
+ };
+ loadDrawing('Ring.dxf',dxf);
+ const sheet=()=>document.querySelector('.drawing-hit-layer');
+ await wait(()=>sheet()&&$('filename').textContent==='Ring.dxf'&&!$('measure').disabled,'DXF ruler');
+ $('measure').click();
+ const panel=document.querySelector('.sheet-measure'), mode=panel.querySelector('select'),out=panel.querySelector('output');
+ if(!panel.getClientRects().length)throw Error('Measure panel hidden');
+ const choose=value=>{mode.value=value;mode.dispatchEvent(new Event('change'))};
+ const stage=document.querySelector('.drawing-stage');
+ const pick=(x,y,type='pointerdown')=>{
+   const p=new DOMPoint(x,-y).matrixTransform(sheet().getScreenCTM());
+   stage.dispatchEvent(new PointerEvent(type,{clientX:p.x,clientY:p.y,button:0}));
+ };
+ const check=label=>{if(!out.textContent.includes(label))throw Error(label+' missing in '+out.textContent)};
+ pick(0,0,'pointermove');check('Center');
+ pick(0,0);pick(-20,-15);check('25 mm');
+ choose('ring');pick(10,0);pick(7,0);check('Ring width 3 mm');
+ stage.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:240,clientY:180}));
+ const marker=stage.querySelector('.dimension-overlay circle').getBoundingClientRect();
+ const expect=new DOMPoint(7,0).matrixTransform(sheet().getScreenCTM());
+ if(Math.abs(marker.x+marker.width/2-expect.x)>1)throw Error('Zoom drift');
+ choose('width');pick(1,-15);pick(6,15);check('Width 30 mm');
+ choose('radius');pick(0,10);check('Radius 10 mm');
+ const before=sheet();
+ document.querySelectorAll('.drawing-layers input')[1].click();
+ await wait(()=>sheet()!==before,'Layer update');
+ pick(7,0);
+ if(out.textContent.includes('Radius 7'))throw Error('Hidden layer measured');
+ $('drawing-annotate').click();
+ if(!panel.hidden)throw Error('Annotation conflict');
+ $('drawing-annotate').click();
+ loadDrawing('Scale.svg','<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180"><rect width="100" height="100"/></svg>');
+ await wait(()=>!sheet()&&$('filename').textContent==='Scale.svg','Image');
+ $('measure').click();choose('calibrate');panel.querySelector('input').value='50';
+ const image=stage.querySelector('canvas').getBoundingClientRect();
+ for(const dx of [5,105,5,55])stage.dispatchEvent(new PointerEvent('pointerdown',{clientX:image.left+dx,clientY:image.top+40,button:0}));
+ check('25 mm');
+ return {values,bytes};
 }

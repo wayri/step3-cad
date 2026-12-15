@@ -4,6 +4,8 @@ A `.step3` file contains the original STEP assembly and a current inspection vie
 
 Existing `.step1` files with `format: "STEP1"` continue to open in the current viewer and MCP reader. Saving a view creates a new `.step3` file and leaves the original archive intact.
 
+Studio components may include an optional `materialOverride` with a material name and positive `densityKgM3` up to 1,000,000. A temporary analysis override is never saved as an assigned material.
+
 Version 1 uses an ordinary ZIP archive with two stored members, in this order.
 
 | Member | Contents |

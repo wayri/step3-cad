@@ -20,9 +20,9 @@ ROUTES = {f'/{name}': (ROOT / name, mime) for name, mime in {
     'worker.js': 'text/javascript; charset=utf-8'}.items()}
 for name in (
     'units.mjs', 'workspace-search.mjs', 'webview-embed.mjs', 'stl-mesh.mjs', 'scene.mjs', 'selection.mjs', 'interaction.mjs', 'importer.mjs',
-    'workspace-history.mjs', 'browser-explode.mjs', 'print-tools.mjs', 'sheet-metal.mjs', 'project-files.mjs',
+    'workspace-history.mjs', 'browser-explode.mjs', 'print-tools.mjs', 'sheet-metal.mjs', 'project-files.mjs', 'updates.mjs',
     'navigation-cube.mjs', 'advanced-measurements.mjs', 'step-preview-topology.mjs',
-    'drawing-viewer.mjs', 'render-panel.mjs', 'mass-properties.mjs', 'motion-gif.mjs', 'print-3mf.mjs', 'blender-glb.mjs',
+    'drawing-viewer.mjs', 'drawing-measure.mjs', 'render-panel.mjs', 'mass-properties.mjs', 'motion-gif.mjs', 'print-3mf.mjs', 'blender-glb.mjs',
     'mech-panel.mjs', 'mech-sketch.mjs', 'mech-manipulator.mjs', 'mechanism.mjs', 'mechanism-panel.mjs',
     'step1-archive.mjs', 'inspection-view.mjs', 'review-report.mjs', 'face-profile.mjs', 'edge-finish-panel.mjs', 'appearance.mjs', 'annotations.mjs',
     'section-plane.mjs', 'precision-cursor.mjs', 'ui-icons.mjs', 'explode-planner.mjs', 'disassembly-view.mjs', 'ecad-panel.mjs', 'ecad-workspace.mjs',
